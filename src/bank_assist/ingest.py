@@ -49,11 +49,18 @@ def write_attribution(raw_dir: Path = RAW_DIR, path: Path = ROOT / "ATTRIBUTION.
         "the publishers. ASIC material: © Australian Securities & Investments Commission: "
         "Reproduced with permission (CC BY 4.0).",
         "",
+        "Documents marked † were downloaded from an Internet Archive snapshot, because "
+        "the publisher's site blocks automated downloads; the date is when the snapshot was captured.",
+        "",
         "| Document | Publisher | Licence | Retrieved |",
         "| --- | --- | --- | --- |",
     ]
     for d in manifest:
-        lines.append(f"| [{d['title']}]({d['url']}) | {d['publisher']} | {d['licence']} | {d['retrieved_at'][:10]} |")
+        if d.get("archived_at"):
+            retrieved = f"[{d['archived_at'][:10]}]({d['archive_url']}) †"
+        else:
+            retrieved = d["retrieved_at"][:10]
+        lines.append(f"| [{d['title']}]({d['url']}) | {d['publisher']} | {d['licence']} | {retrieved} |")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

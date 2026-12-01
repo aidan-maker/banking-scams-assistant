@@ -12,6 +12,10 @@
 #             html_index fetches the page, then every link on it whose path starts
 #             with `link_prefix` (used for Scamwatch's "Types of scams" section)
 #   publisher, licence   shown in ATTRIBUTION.md and the app
+#   via       direct (default) | archive
+#             archive fetches the latest Internet Archive snapshot instead of the
+#             live page. Scamwatch and the ACCC block all non-browser clients at
+#             their CDN (HTTP 403, even for robots.txt), so their sources use it.
 
 licences:
   scamwatch: &scamwatch
@@ -34,36 +38,42 @@ sources:
     url: https://www.scamwatch.gov.au/types-of-scams
     type: html_index
     link_prefix: /types-of-scams/
+    via: archive
     <<: *scamwatch
 
   - id: sw-scammed
     title: Scamwatch – What to do if you've been scammed
     url: https://www.scamwatch.gov.au/stop-check-protect/what-to-do-if-youve-been-scammed
     type: html
+    via: archive
     <<: *scamwatch
 
   - id: sw-methods
     title: Scamwatch – Methods scammers use
     url: https://www.scamwatch.gov.au/stop-check-protect/help-to-spot-and-avoid-scams/methods-scammers-use
     type: html
+    via: archive
     <<: *scamwatch
 
   - id: sw-help
     title: Scamwatch – Where to get help
     url: https://www.scamwatch.gov.au/get-help/where-to-get-help
     type: html
+    via: archive
     <<: *scamwatch
 
   - id: accc-scams
     title: ACCC – Scams
     url: https://www.accc.gov.au/consumers/stay-protected/scams
     type: html
+    via: archive
     <<: *accc
 
   - id: little-book
     title: The Little Book of Scams (2024)
     url: https://www.scamwatch.gov.au/system/files/little-book-scams-2024-english.pdf
     type: pdf
+    via: archive
     <<: *accc_pub
 
   # --- Complaints: how banks must handle them, and AFCA --------------------

@@ -24,6 +24,11 @@ from .config import RAW_DIR, SOURCES_PATH
 USER_AGENT = "bank-assist/0.1 (portfolio project; polite single-request crawler)"
 DELAY_SECONDS = 1.0  # be gentle with government sites
 
+# Some publishers (Scamwatch, ACCC) block all non-browser clients at their CDN.
+# Sources marked `via: archive` are fetched from the Internet Archive instead.
+ARCHIVE_LOOKUP = "https://archive.org/wayback/available"
+ARCHIVE_DELAY_SECONDS = 2.0  # the Archive asks automated clients to go slowly
+
 
 @dataclass
 class FetchedDoc:
@@ -36,6 +41,9 @@ class FetchedDoc:
     licence: str
     retrieved_at: str
     sha256: str
+    # Set only for documents fetched through the Internet Archive.
+    archived_at: str | None = None  # capture time of the snapshot (ISO 8601, UTC)
+    archive_url: str | None = None  # the snapshot that was downloaded
 
 
 def load_sources(path: Path = SOURCES_PATH) -> list[dict]:
@@ -72,6 +80,17 @@ def first_pdf_link(html: str, base_url: str, contains: str) -> str | None:
     return None
 
 
+def raw_snapshot_url(timestamp: str, url: str) -> str:
+    """Wayback URL for the page exactly as captured: the `id_` flag skips the
+    Archive's toolbar and link rewriting, so the HTML parses like the original."""
+    return f"https://web.archive.org/web/{timestamp}id_/{url}"
+
+
+def snapshot_time(timestamp: str) -> str:
+    """Wayback timestamp (YYYYMMDDhhmmss) → ISO 8601 UTC."""
+    return datetime.strptime(timestamp, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).isoformat()
+
+
 def page_title(html: str, fallback: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     h1 = soup.find("h1")
@@ -86,13 +105,42 @@ class Fetcher:
             headers={"User-Agent": USER_AGENT}, follow_redirects=True, timeout=30
         )
 
-    def get(self, url: str) -> httpx.Response:
+    def get(self, url: str, via: str = "direct") -> httpx.Response:
+        """GET `url`, from the publisher or (via="archive") from its latest Internet
+        Archive snapshot. The response's `snapshot` extension holds the capture info."""
+        if via == "archive":
+            return self._get_archived(url)
+        if via != "direct":
+            raise ValueError(f"unknown via: {via}")
         time.sleep(DELAY_SECONDS)
         resp = self.client.get(url)
         resp.raise_for_status()
         return resp
 
-    def save(self, src: dict, doc_id: str, title: str, url: str, kind: str, content: bytes) -> FetchedDoc:
+    def _get_archived(self, url: str, attempts: int = 3) -> httpx.Response:
+        # The availability API occasionally returns no snapshot under load, so retry.
+        closest = None
+        for attempt in range(attempts):
+            time.sleep(ARCHIVE_DELAY_SECONDS * (attempt + 1))
+            lookup = self.client.get(ARCHIVE_LOOKUP, params={"url": url})
+            lookup.raise_for_status()
+            closest = lookup.json().get("archived_snapshots", {}).get("closest")
+            if closest and closest.get("available") and closest.get("status") == "200":
+                break
+            closest = None
+        if not closest:
+            raise LookupError(f"no Internet Archive snapshot of {url}")
+
+        snapshot = raw_snapshot_url(closest["timestamp"], url)
+        time.sleep(ARCHIVE_DELAY_SECONDS)
+        resp = self.client.get(snapshot)
+        resp.raise_for_status()
+        resp.extensions["snapshot"] = {"archived_at": snapshot_time(closest["timestamp"]), "archive_url": snapshot}
+        return resp
+
+    def save(
+        self, src: dict, doc_id: str, title: str, url: str, kind: str, content: bytes, snapshot: dict | None = None
+    ) -> FetchedDoc:
         filename = f"{doc_id}.{kind}"
         (self.out_dir / filename).write_bytes(content)
         return FetchedDoc(
@@ -105,36 +153,42 @@ class Fetcher:
             licence=src["licence"],
             retrieved_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
             sha256=hashlib.sha256(content).hexdigest(),
+            **(snapshot or {}),
         )
 
     def fetch_source(self, src: dict) -> list[FetchedDoc]:
         kind = src["type"]
-        resp = self.get(src["url"])
+        via = src.get("via", "direct")
+        resp = self.get(src["url"], via)
+
+        def save(doc_id: str, title: str, url: str, kind: str, r: httpx.Response) -> FetchedDoc:
+            return self.save(src, doc_id, title, url, kind, r.content, r.extensions.get("snapshot"))
 
         if kind == "pdf":
-            return [self.save(src, src["id"], src["title"], src["url"], "pdf", resp.content)]
+            return [save(src["id"], src["title"], src["url"], "pdf", resp)]
 
         if kind == "html" and src.get("follow_pdf"):
             pdf_url = first_pdf_link(resp.text, src["url"], src["follow_pdf"])
             if not pdf_url:
                 raise ValueError(f"no PDF link containing '{src['follow_pdf']}' on {src['url']}")
-            pdf = self.get(pdf_url)
-            return [self.save(src, src["id"], src["title"], pdf_url, "pdf", pdf.content)]
+            return [save(src["id"], src["title"], pdf_url, "pdf", self.get(pdf_url, via))]
 
         if kind == "html":
-            return [self.save(src, src["id"], src["title"], src["url"], "html", resp.content)]
+            return [save(src["id"], src["title"], src["url"], "html", resp)]
 
         if kind == "html_index":
+            # Links are resolved against the original URL: raw snapshots keep the
+            # publisher's own links, so this works the same either way.
             docs = []
             for url in links_with_prefix(resp.text, src["url"], src["link_prefix"]):
                 try:
-                    page = self.get(url)
-                except httpx.HTTPError as e:
+                    page = self.get(url, via)
+                except (httpx.HTTPError, LookupError) as e:
                     print(f"  ! skipped {url}: {e}")
                     continue
                 slug = slugify(urlparse(url).path.rsplit("/", 1)[-1])
                 title = f"Scamwatch – {page_title(page.text, slug)}"
-                docs.append(self.save(src, f"{src['id']}--{slug}", title, url, "html", page.content))
+                docs.append(save(f"{src['id']}--{slug}", title, url, "html", page))
             return docs
 
         raise ValueError(f"unknown source type: {kind}")
@@ -146,7 +200,8 @@ def fetch_all(sources: list[dict] | None = None, out_dir: Path = RAW_DIR) -> lis
     docs: list[FetchedDoc] = []
     failures: list[str] = []
     for src in sources:
-        print(f"Fetching {src['id']} …")
+        via = " (via Internet Archive)" if src.get("via") == "archive" else ""
+        print(f"Fetching {src['id']}{via} …")
         try:
             got = fetcher.fetch_source(src)
             docs.extend(got)

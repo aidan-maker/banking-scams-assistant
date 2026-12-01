@@ -25,7 +25,8 @@ sources.yaml ──fetch──▶ data/raw/ ──parse──▶ paragraphs (+ h
 
 | Stage | Choice | Why |
 | --- | --- | --- |
-| Documents | Scamwatch and ACCC web pages (Scamwatch's whole "Types of scams" section is crawled) plus four PDFs: the Little Book of Scams, ASIC RG 271, RG 267 and the draft RG 267 update | Openly licensed (CC BY), so the index can be published. Moneysmart was excluded because most of it isn't. |
+| Documents | Scamwatch and ACCC web pages (Scamwatch's whole "Types of scams" section is crawled) plus four PDFs: the Little Book of Scams, ASIC RG 271, RG 267 and the draft RG 267 update. 26 documents, 478 chunks. | Openly licensed (CC BY), so the index can be published. Moneysmart was excluded because most of it isn't. |
+| Fetching | ASIC directly; Scamwatch and the ACCC from their latest [Internet Archive](https://web.archive.org/) snapshot | Scamwatch and the ACCC block every non-browser client at their CDN (HTTP 403, even for `robots.txt`). The archive serves the same CC BY content, and each snapshot's capture date is recorded and shown in ATTRIBUTION.md. |
 | Parsing | BeautifulSoup for HTML (main content only, headings kept); pypdf for PDFs (pages kept, running headers removed) | Citations can point at a section or page, not just a document. |
 | Chunking | Whole paragraphs packed to ~220 words; new chunk at each heading; overlap only when a chunk is cut for size | Keeps each chunk on one topic. |
 | Embeddings | `bge-small-en-v1.5`, with the title and heading prepended to each chunk | Small enough for a laptop CPU. The added context helps short, vague paragraphs get retrieved. |
@@ -39,8 +40,8 @@ Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or plain pip, below)
 
 ```bash
 uv sync --extra dev          # install
-uv run pytest                # 16 offline tests
-uv run bank-assist fetch     # download the documents (about 1 minute)
+uv run pytest                # 20 offline tests
+uv run bank-assist fetch     # download the documents (about 3 minutes; archive requests are slowed down on purpose)
 uv run bank-assist ingest    # parse, chunk, embed, store (first run downloads the ~130 MB model)
 uv run bank-assist search "How long does my bank have to respond to a complaint?"
 ```
@@ -54,14 +55,15 @@ Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -
 ```
 sources.yaml            document list, with publisher and licence for each
 src/bank_assist/
-  fetch.py              polite downloader (1 s between requests), follows index pages and PDF links
+  fetch.py              polite downloader (1 s between requests, 2 s for the Internet Archive),
+                        follows index pages and PDF links
   parse.py              HTML/PDF → paragraphs with heading or page context
   chunk.py              paragraph packing, overlap, stable chunk ids
   embed.py              local sentence-transformer, plus a hash embedder for tests
   store.py              Chroma wrapper with citation formatting
   ingest.py             the pipeline, with a size summary and generated ATTRIBUTION.md
   cli.py                `bank-assist fetch | ingest | search`
-tests/                  parsing, chunking and end-to-end retrieval, all offline
+tests/                  fetching (mock HTTP), parsing, chunking and end-to-end retrieval, all offline
 docs/decision-log.md    one line per design decision and why
 ```
 
