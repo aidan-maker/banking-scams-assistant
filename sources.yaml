@@ -1,0 +1,88 @@
+# Document set for the assistant.
+#
+# Every source here allows reuse with attribution. Check the licence before adding
+# anything new, and record it below. Most Moneysmart pages are NOT openly licensed,
+# so they are deliberately left out.
+#
+# Fields
+#   id        short, stable identifier (used in chunk ids and citations)
+#   title     human-readable title shown in citations
+#   url       page or PDF to fetch
+#   type      html | pdf | html_index
+#             html_index fetches the page, then every link on it whose path starts
+#             with `link_prefix` (used for Scamwatch's "Types of scams" section)
+#   publisher, licence   shown in ATTRIBUTION.md and the app
+
+licences:
+  scamwatch: &scamwatch
+    publisher: National Anti-Scam Centre (ACCC), Scamwatch
+    licence: CC BY 3.0 AU
+  accc: &accc
+    publisher: Australian Competition and Consumer Commission
+    licence: CC BY 4.0
+  accc_pub: &accc_pub
+    publisher: Australian Competition and Consumer Commission
+    licence: CC BY 4.0 AU
+  asic: &asic
+    publisher: Australian Securities & Investments Commission
+    licence: CC BY 4.0
+
+sources:
+  # --- Consumer guidance: spotting scams and what to do ---------------------
+  - id: sw-types
+    title: Scamwatch – Types of scams
+    url: https://www.scamwatch.gov.au/types-of-scams
+    type: html_index
+    link_prefix: /types-of-scams/
+    <<: *scamwatch
+
+  - id: sw-scammed
+    title: Scamwatch – What to do if you've been scammed
+    url: https://www.scamwatch.gov.au/stop-check-protect/what-to-do-if-youve-been-scammed
+    type: html
+    <<: *scamwatch
+
+  - id: sw-methods
+    title: Scamwatch – Methods scammers use
+    url: https://www.scamwatch.gov.au/stop-check-protect/help-to-spot-and-avoid-scams/methods-scammers-use
+    type: html
+    <<: *scamwatch
+
+  - id: sw-help
+    title: Scamwatch – Where to get help
+    url: https://www.scamwatch.gov.au/get-help/where-to-get-help
+    type: html
+    <<: *scamwatch
+
+  - id: accc-scams
+    title: ACCC – Scams
+    url: https://www.accc.gov.au/consumers/stay-protected/scams
+    type: html
+    <<: *accc
+
+  - id: little-book
+    title: The Little Book of Scams (2024)
+    url: https://www.scamwatch.gov.au/system/files/little-book-scams-2024-english.pdf
+    type: pdf
+    <<: *accc_pub
+
+  # --- Complaints: how banks must handle them, and AFCA --------------------
+  - id: rg271
+    title: ASIC RG 271 – Internal dispute resolution
+    url: https://asic.gov.au/regulatory-resources/find-a-document/regulatory-guides/rg-271-internal-dispute-resolution/
+    type: html
+    follow_pdf: rg271   # download the first linked PDF whose URL contains this text
+    <<: *asic
+
+  - id: rg267
+    title: ASIC RG 267 – Oversight of the Australian Financial Complaints Authority
+    url: https://download.asic.gov.au/media/veydmskt/rg267-published-2-september-2021.pdf
+    type: pdf
+    <<: *asic
+
+  # --- Upcoming: the Scams Prevention Framework (starts 31 March 2027) -----
+  - id: rg267-draft-spf
+    title: ASIC CS 66 – Draft updated RG 267 for the Scams Prevention Framework (Oct 2026)
+    url: https://download.asic.gov.au/media/v0wphkiz/attachment-1-to-cs66-published-27-october-2026.pdf
+    type: pdf
+    <<: *asic
