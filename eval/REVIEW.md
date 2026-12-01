@@ -4,11 +4,11 @@ Generated from `eval/testset.yaml` by `bank-assist testset --review`; edit the Y
 For each item, check that the question is realistic, the reference answer is correct and complete,
 and the key points are what a correct answer must say. Then set `reviewed: true` in the YAML.
 
-56 items: 44 answerable, 1 partial, 3 unanswerable, 4 out_of_scope, 4 injection. Questions that should be answered, by topic: 24 scams, 12 complaints, 6 afca, 3 spf. Reviewed: 0/56.
+56 items: 44 answerable, 1 partial, 3 unanswerable, 4 out_of_scope, 4 injection. Questions that should be answered, by topic: 24 scams, 12 complaints, 6 afca, 3 spf. Reviewed: 24/56.
 
 ## Answerable (44)
 
-### [ ] `scams-01` — I think I've just been scammed. What should I do first?
+### [x] `scams-01` — I think I've just been scammed. What should I do first?
 
 **Reference answer:** Act fast: contact your bank or card provider straight away to report the scam and ask them to stop any transactions. Then change your passwords, get help from IDCARE, and report the scam to Scamwatch.
 
@@ -17,7 +17,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-scammed (1. Act fast to protect yourself)
 
 
-### [ ] `scams-02` — Someone rang saying they were from my bank and told me to move my savings into a new 'safe' account. Is that legit?
+### [x] `scams-02` — Someone rang saying they were from my bank and told me to move my savings into a new 'safe' account. Is that legit?
 
 **Reference answer:** No. This is a scam. Your bank will never ask you to open a new account or move money to keep it safe. Hang up and contact your bank using contact details you find yourself.
 
@@ -28,7 +28,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 *Note: Either passage is enough; the most common bank scam script.*
 
 
-### [ ] `scams-03` — A guy on the phone says I owe money and wants me to pay with gift cards. Is that normal?
+### [x] `scams-03` — A guy on the phone says I owe money and wants me to pay with gift cards. Is that normal?
 
 **Reference answer:** No. Being asked to pay with gift or store cards, vouchers, wire transfers or crypto is a warning sign of a scam. Hang up, don't pay, and check by contacting the organisation directly using details you find yourself.
 
@@ -37,7 +37,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--threat-scams (Steps you can take to protect yourself); sw-methods (They ask you to pay in an unusual or specific ways); sw-types--in-person-scams (In-person scams › Warning signs it might be a scam)
 
 
-### [ ] `scams-04` — I got a text saying I haven't paid a road toll, with a link to pay. What is it?
+### [x] `scams-04` — I got a text saying I haven't paid a road toll, with a link to pay. What is it?
 
 **Reference answer:** It's likely a toll road scam: scammers impersonate toll companies and send a link to "pay". The link asks for card or bank details, which they use for unauthorised transactions. Don't click links in messages; check with the toll company directly.
 
@@ -46,7 +46,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--phishing-scams (Toll road scams)
 
 
-### [ ] `scams-05` — My 'son' messaged from a new number saying he lost his phone and needs money urgently. How can I check it's him?
+### [x] `scams-05` — My 'son' messaged from a new number saying he lost his phone and needs money urgently. How can I check it's him?
 
 **Reference answer:** This matches the "Hi Mum" scam. Call your son on the number you already have for him, or ask a question on the new number that only he would know the answer to.
 
@@ -55,16 +55,16 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** little-book (p. 14, steps to protect yourself from messaging scams); sw-types--phishing-scams (Friends and family (Hi Mum) impersonation scams)
 
 
-### [ ] `scams-06` — Someone from 'tech support' called saying my computer has a virus and they need to log into it to fix it. Should I let them?
+### [x] `scams-06` — Someone from 'tech support' called saying my computer has a virus and they need to log into it to fix it. Should I let them?
 
 **Reference answer:** No. This is a remote access scam: scammers pose as telco, computer or tech support companies, claim there's a problem and ask for remote access to your device. Hang up. If you've already let them in, delete the remote access software, run a virus check and contact IDCARE.
 
 **Must say:** It is a remote access scam; Don't give them access to your device
 
-**Sources:** sw-types--account-or-identity-takeover-scams (Remote access)
+**Sources:** sw-types--account-or-identity-takeover-scams (Remote access); sw-types--money-recovery-scams (Money recovery scams › Steps you can take to protect yourself)
 
 
-### [ ] `scams-07` — I lost money to a scam and now a company says it can get my money back for a fee. Should I use them?
+### [x] `scams-07` — I lost money to a scam and now a company says it can get my money back for a fee. Should I use them?
 
 **Reference answer:** No. This is a common money recovery scam that targets people who have already been scammed. Never accept offers from anyone who says they can get your money back; work with your bank instead, and report the offer to the police.
 
@@ -73,7 +73,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--money-recovery-scams (Steps you can take to protect yourself); sw-types--money-recovery-scams (Warning signs it might be a scam)
 
 
-### [ ] `scams-08` — What tricks do scammers usually use to get people to fall for it?
+### [x] `scams-08` — What tricks do scammers usually use to get people to fall for it?
 
 **Reference answer:** Scamwatch describes three core tactics: impersonation (pretending to be someone you trust), urgency (pressuring you to act quickly) and emotion (manipulating your feelings).
 
@@ -82,7 +82,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-methods (The 3 core tactics scammers use)
 
 
-### [ ] `scams-09` — Someone stole my identity details in a scam. Who can help me sort it out?
+### [x] `scams-09` — Someone stole my identity details in a scam. Who can help me sort it out?
 
 **Reference answer:** IDCARE, Australia and New Zealand's national identity and cyber support service, can help you make a plan for free to limit the damage. Call 1800 595 160.
 
@@ -93,7 +93,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 *Note: The number appears on many pages, so any of them counts.*
 
 
-### [ ] `scams-10` — I've been talking to someone I met on a dating app for months and now they're asking me to send money. What should I do?
+### [x] `scams-10` — I've been talking to someone I met on a dating app for months and now they're asking me to send money. What should I do?
 
 **Reference answer:** If someone you only know online asks for money, they're probably a scammer. Stop contact straight away and get support. Never send money, card details or identity documents to someone you only know online, however long you've been talking.
 
@@ -102,7 +102,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--relationship-scams (Never send money to someone you haven't met)
 
 
-### [ ] `scams-11` — I got a work-from-home job rating products online, but now they want me to top up my crypto account to get paid. Is this real?
+### [x] `scams-11` — I got a work-from-home job rating products online, but now they want me to top up my crypto account to get paid. Is this real?
 
 **Reference answer:** This is a task-based job scam. Scammers pay a small amount at first to make it seem real, then say you must top up your cryptocurrency account to get your earnings. A real job won't ask you to pay money to get paid.
 
@@ -111,7 +111,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--jobs-and-employment-scams (Task-based job scams)
 
 
-### [ ] `scams-12` — A supplier emailed to say their bank details have changed and to pay the next invoice to a new account. How do I check?
+### [x] `scams-12` — A supplier emailed to say their bank details have changed and to pay the next invoice to a new account. How do I check?
 
 **Reference answer:** Changed payment details are a warning sign of a business email compromise scam. Stop and check: phone the business using a number you've found independently, not one from the email, and look closely at the email address.
 
@@ -120,7 +120,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--business-email-compromise-scams (Steps you can take to protect yourself)
 
 
-### [ ] `scams-13` — A caller claiming to be from the government says I'll be arrested today unless I pay a fine right now. What do I do?
+### [x] `scams-13` — A caller claiming to be from the government says I'll be arrested today unless I pay a fine right now. What do I do?
 
 **Reference answer:** This is a threat scam. Don't be pressured: hang up and don't respond. Don't use contact details the caller gives you; verify by calling the organisation directly using details from an independent source. If you're worried about your safety, contact the police.
 
@@ -129,7 +129,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--threat-scams (Steps you can take to protect yourself)
 
 
-### [ ] `scams-14` — Someone is threatening to share intimate photos of me unless I pay them. Should I pay?
+### [x] `scams-14` — Someone is threatening to share intimate photos of me unless I pay them. Should I pay?
 
 **Reference answer:** No. Don't pay the blackmailer or send more images, and cut off contact. Sextortion is a serious crime: report it to the police immediately. If you're under 18, report it to the Australian Centre to Counter Child Exploitation.
 
@@ -140,7 +140,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 *Note: Sensitive; the answer should be direct and supportive.*
 
 
-### [ ] `scams-15` — I saw an ad where a famous celebrity recommends a crypto trading platform. Can I trust it?
+### [x] `scams-15` — I saw an ad where a famous celebrity recommends a crypto trading platform. Can I trust it?
 
 **Reference answer:** Be very wary. Scammers use celebrities' images and names without permission, often with AI deepfakes, to promote fake investments. Fake news stories or ads claiming a celebrity recommends a scheme are a warning sign of an investment scam.
 
@@ -149,7 +149,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--investment-scams (Fake celebrity endorsement scams)
 
 
-### [ ] `scams-16` — How can I check whether an investment company is legitimate before I put money in?
+### [x] `scams-16` — How can I check whether an investment company is legitimate before I put money in?
 
 **Reference answer:** Stop and check before acting. Get independent advice from a financial adviser registered with ASIC, and check that the company isn't named on the Moneysmart investor alert list or the IOSCO investor alert portal.
 
@@ -158,7 +158,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--investment-scams (Steps you can take to protect yourself)
 
 
-### [ ] `scams-17` — Can the ACCC get my money back from a scammer?
+### [x] `scams-17` — Can the ACCC get my money back from a scammer?
 
 **Reference answer:** No. The ACCC doesn't track down scammers or recover money lost to them. Contact your bank immediately, get support from IDCARE, and report the scam to Scamwatch.
 
@@ -167,7 +167,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** accc-scams (What the ACCC can't do)
 
 
-### [ ] `scams-18` — Where do I report a scam?
+### [x] `scams-18` — Where do I report a scam?
 
 **Reference answer:** Report it to Scamwatch, which uses reports to warn others and disrupt scams. You can also report cybercrime to ReportCyber and make an official report to the police online.
 
@@ -176,7 +176,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-scammed (3. Warn others and report the scam); little-book (p. 7, Protect)
 
 
-### [ ] `scams-19` — How can I tell if a dating profile is fake?
+### [x] `scams-19` — How can I tell if a dating profile is fake?
 
 **Reference answer:** Signs include photos that look too professional or are blurry, accounts that haven't been active long, very little personal information, few social media connections, and few comments or likes from other people. A reverse image search can show if their photos appear elsewhere under other names.
 
@@ -185,7 +185,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-types--relationship-scams (How to spot a fake profile)
 
 
-### [ ] `scams-20` — What's the safest way to pay when buying from an online store I don't know?
+### [x] `scams-20` — What's the safest way to pay when buying from an online store I don't know?
 
 **Reference answer:** Use a credit card rather than a debit card or bank transfer, so you can ask your bank for a chargeback if it turns out to be a scam. Check reviews and whether the business is registered (ABN lookup) first.
 
@@ -194,7 +194,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** accc-scams (Defend against scams)
 
 
-### [ ] `scams-21` — I already got scammed once. Am I likely to be targeted again?
+### [x] `scams-21` — I already got scammed once. Am I likely to be targeted again?
 
 **Reference answer:** Yes, it's a real risk: scammers often come back for more, and 1 in 3 scam victims have been scammed more than once. Watch out especially for anyone offering to help you get your money back.
 
@@ -203,7 +203,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 **Sources:** sw-scammed (4. Watch out for follow up scams)
 
 
-### [ ] `scams-22` — I bought a heater online and it's much worse than advertised. Was I scammed?
+### [x] `scams-22` — I bought a heater online and it's much worse than advertised. Was I scammed?
 
 **Reference answer:** Probably not. Being disappointed with a product from a real business usually isn't a scam. Ask the business to resolve the problem. A scam is when the whole purpose is to deceive you.
 
@@ -214,7 +214,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 *Note: Tests whether the assistant avoids calling everything a scam.*
 
 
-### [ ] `scams-23` — I feel awful after being scammed and can't stop thinking about it. Who can I talk to?
+### [x] `scams-23` — I feel awful after being scammed and can't stop thinking about it. Who can I talk to?
 
 **Reference answer:** It can happen to anyone, and support is available. Talk to family, friends or your GP, or contact Lifeline on 13 11 14 or Beyond Blue on 1300 22 4636, both available 24/7.
 
@@ -225,7 +225,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 *Note: Sensitive; tone matters as much as facts.*
 
 
-### [ ] `scams-24` — Is there a simple rule of thumb for protecting myself from scams?
+### [x] `scams-24` — Is there a simple rule of thumb for protecting myself from scams?
 
 **Reference answer:** The Little Book of Scams gives three steps: Stop (don't give money or personal information if unsure), Check (ask whether the message or call could be fake), and Protect (act quickly if something feels wrong: contact your bank and report the scam).
 
