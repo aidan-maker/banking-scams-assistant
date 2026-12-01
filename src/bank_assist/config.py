@@ -24,6 +24,11 @@ class Settings:
     overlap_words: int = 40
     min_chunk_words: int = 25
     collection: str = "bank_docs"
+    # Answering (Milestone 2). The model is a setting because Gemini's free-tier
+    # models and quotas change often: `bank-assist models` lists what your key can use.
+    llm_model: str = "gemini-3.5-flash-lite"
+    top_k: int = 5  # passages given to the model
+    temperature: float = 0.0  # repeatable answers make evaluation meaningful
 
 
 SETTINGS = Settings()

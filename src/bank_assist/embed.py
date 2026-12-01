@@ -25,6 +25,9 @@ class Embedder(Protocol):
 class SentenceTransformerEmbedder:
     def __init__(self, model_name: str = SETTINGS.embedding_model, query_prefix: str = SETTINGS.query_prefix):
         from sentence_transformers import SentenceTransformer  # heavy import, done lazily
+        from transformers.utils import logging as hf_logging
+
+        hf_logging.disable_progress_bar()  # "Loading weights" bar on every command
 
         self.name = model_name
         self.query_prefix = query_prefix

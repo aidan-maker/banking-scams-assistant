@@ -38,3 +38,24 @@ One line per decision: what was chosen, and why. Newest at the bottom of each se
 ### What this did and didn't change
 
 A 12-question smoke probe (not the Milestone 3 test set) moved from hit@1 6/12, hit@3 10/12, MRR 0.69 to 7/12, 10/12, 0.71: citations and chunk quality improved, retrieval ranking barely moved. One question got worse: "How long does my bank have to respond to a complaint?" now ranks the RG 271.56 chunk 18th (the answer was 4th before, inside a messier chunk). The same chunk ranks 2nd for "How many days does a financial firm have to give an IDR response?", so the problem is the gap between a customer's words ("bank", "respond") and the regulator's ("financial firm", "IDR response"), plus dilution from the legal note in the same paragraph (score 0.72 with it, 0.76 without). Every RG 271 chunk scores 0.75–0.78 for this question: a small dense embedder cannot separate passages that all discuss complaints. This is a ranking problem, not a chunking one, and is left for Milestone 5 to test properly (hybrid keyword + vector search, a cross-encoder reranker, or rewriting the question into regulatory terms), measured on the full test set rather than tuned to one question.
+
+## Milestone 2 – answering with citations (1 Dec 2026)
+
+- **Gemini, through the `google-genai` SDK.** Its free tier covers development and evaluation at no cost.
+- **Default model `gemini-3.5-flash-lite`, set in config.py and overridable with `--model`.** Free-tier quotas reported in late 2026 are about 500 requests a day for Flash-Lite but about 20 for the newest Flash models; one evaluation run of 50+ questions would exhaust the latter. The model list and quotas change often, so `bank-assist models` lists what the key can actually use. Milestone 4 should compare models on the test set.
+- **Temperature 0.** Repeatable answers make before/after evaluation meaningful.
+- **Top 5 passages, numbered and labelled with their citation in the prompt.** About 1,000 input tokens per question. The label lets the model see which document and paragraph a passage is from.
+- **The model replies in JSON (`{"answerable": bool, "answer": str}`) using a response schema.** A refusal is then an explicit field that evaluation can score, not something inferred from phrasing. Refusals are shown with one fixed wording.
+- **Citations are inline `[n]` markers, checked in code.** Markers that point at no supplied passage are removed and recorded, and an answerable reply with no citations is flagged as uncited, so groundedness problems are visible rather than hidden.
+- **The system prompt tells the model to treat passages as reference material and ignore instructions inside them.** A minimal prompt-injection defence for the baseline; Milestone 6 tests it properly.
+- **Retries with backoff on 429, 500 and 503; a clean one-line error if they run out.** The free tier rate-limits, and on day one `gemini-3.8-flash` returned 503 ("high demand") for several minutes.
+- **Latency and tokens (thinking tokens counted as output) are recorded on every answer.** They feed the cost and latency figures in Milestone 4.
+
+### First live run (8 questions, gemini-3.5-flash-lite)
+
+About 1.2–1.8 s per answer, 850–1,450 input tokens.
+
+- Correct and well cited: what to do first after a scam; the "safe account" call (citing the bank impersonation transcript: "Banks would never ask you to do any of these things"); gift card payments; whether a firm can charge for a complaint (answer right, but it cited AFCA's free-of-charge rule, RG 267.83, rather than the bank's, RG 271.141).
+- Correctly refused: best savings rate; the AFL grand final.
+- **Grounded but not an answer:** "How long does my bank have to respond to a complaint?" got the 24-hour acknowledgement and the five-day closure rule, because the 30-day rule (RG 271.56) was not retrieved – the ranking problem recorded in Milestone 1.5. Each sentence was supported by its citation, so a groundedness score alone would miss this: correctness has to be measured separately.
+- **Refused when a partial answer existed:** "What will change for scam complaints to AFCA under the Scams Prevention Framework?" Passage [3] said AFCA becomes the EDR scheme for scam complaints about SPF entities, but nothing retrieved described what changes. Cautious rather than wrong; the test set should include questions like this to measure over-refusal.

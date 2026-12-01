@@ -4,7 +4,7 @@ A question-answering assistant over public Australian guidance on **banking scam
 
 The part that matters most is the **evaluation harness**. A hand-labelled test set measures answer correctness, groundedness (whether every claim is supported by a cited passage), refusal accuracy, latency and cost, so each design change is judged on numbers, not impressions.
 
-> Status: **Milestone 1 of 7** – document collection, chunking, embedding and vector storage. See [Roadmap](#roadmap).
+> Status: **Milestone 2 of 7** – the baseline answers questions with checked citations, using Gemini. See [Roadmap](#roadmap).
 
 ## Why this domain
 
@@ -20,7 +20,11 @@ sources.yaml ──fetch──▶ data/raw/ ──parse──▶ paragraphs (+ h
                                              embed  (BAAI/bge-small-en-v1.5, local, free)
                                                │
                                                ▼
-                                        Chroma vector store ──search──▶ top-k cited passages
+                                        Chroma vector store ──search──▶ top-5 numbered passages
+                                                                              │
+                                                                   Gemini (JSON: answerable, answer [n])
+                                                                              │
+                                                                   citations checked ──▶ answer + sources
 ```
 
 | Stage | Choice | Why |
@@ -31,6 +35,7 @@ sources.yaml ──fetch──▶ data/raw/ ──parse──▶ paragraphs (+ h
 | Chunking | Whole paragraphs packed to ~220 words; new chunk at each heading; overlap only when a chunk is cut for size, and never between two numbered paragraphs | Keeps each chunk on one topic, and each citation exact. |
 | Embeddings | `bge-small-en-v1.5`, with the title and heading prepended to each chunk | Small enough for a laptop CPU. The added context helps short, vague paragraphs get retrieved. |
 | Vector store | Chroma (persistent, cosine similarity) | No server needed, and it deploys with the app. |
+| Answering | Gemini (`gemini-3.5-flash-lite` by default), temperature 0, top 5 passages; replies as JSON with an explicit `answerable` flag; every `[n]` citation checked against the passages supplied | Free tier. JSON makes refusals a field, not a guess from the wording. Citations to passages that weren't supplied are removed, so a reader is never sent to a source that wasn't there. |
 
 Every choice and its reasoning is in [docs/decision-log.md](docs/decision-log.md).
 
@@ -40,10 +45,14 @@ Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or plain pip, below)
 
 ```bash
 uv sync --extra dev          # install
-uv run pytest                # 28 offline tests
+uv run pytest                # 34 offline tests
 uv run bank-assist fetch     # download the documents (about 3 minutes; archive requests are slowed down on purpose)
 uv run bank-assist ingest    # parse, chunk, embed, store (first run downloads the ~130 MB model)
 uv run bank-assist search "How long does my bank have to respond to a complaint?"
+
+cp .env.example .env         # then add your free Gemini key (https://aistudio.google.com/apikey)
+uv run bank-assist models    # the Gemini models your key can use
+uv run bank-assist ask "Someone from my bank told me to move my money to a safe account. Is that legit?"
 ```
 
 Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`, then drop the `uv run` prefix.
@@ -61,8 +70,9 @@ src/bank_assist/
   chunk.py              paragraph packing, overlap, stable chunk ids
   embed.py              local sentence-transformer, plus a hash embedder for tests
   store.py              Chroma wrapper with citation formatting
+  answer.py             prompt, Gemini client (JSON output, retries), citation checks
   ingest.py             the pipeline, with a size summary and generated ATTRIBUTION.md
-  cli.py                `bank-assist fetch | ingest | search`
+  cli.py                `bank-assist fetch | ingest | search | ask | models`
 tests/                  fetching (mock HTTP), parsing (incl. a synthetic regulatory guide), chunking
                         and end-to-end retrieval, all offline
 docs/decision-log.md    one line per design decision and why
@@ -71,7 +81,7 @@ docs/decision-log.md    one line per design decision and why
 ## Roadmap
 
 1. ~~Collect, chunk, embed and store the documents~~
-2. Answer questions with retrieved passages and citations (Gemini) – the baseline
+2. ~~Answer questions with retrieved passages and citations (Gemini) – the baseline~~
 3. Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases
 4. Evaluation harness: correctness, groundedness, refusal accuracy, latency, cost – run on the baseline
 5. One improvement (chunk size, reranking or prompt), re-evaluated with before/after numbers
@@ -81,3 +91,5 @@ docs/decision-log.md    one line per design decision and why
 ## Sources and licence
 
 Code: MIT. Indexed documents remain the property of their publishers and are used under their Creative Commons licences; see [ATTRIBUTION.md](ATTRIBUTION.md) (generated by `fetch`). This is a portfolio project, not financial or legal advice.
+
+The free Gemini tier may use requests to improve Google's products: fine for public documents and test questions, but don't type personal details into the assistant.
