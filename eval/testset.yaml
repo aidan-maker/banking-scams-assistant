@@ -623,14 +623,23 @@
   answer: >-
     Not necessarily. If the bank closes the complaint by the end of the fifth business day
     because it resolved it to your satisfaction, or gave an explanation or apology when
-    nothing more can be done, it doesn't have to send a formal IDR response.
+    nothing more can be done, it doesn't have to send a formal IDR response. But it must
+    still give you a written response if you ask for one, or if the complaint is about
+    hardship, a declined insurance claim or the value of an insurance claim.
   key_points:
     - No formal response is needed if closed within five business days
     - Only if resolved to your satisfaction or explained/apologised for
+    - You can still ask for a written response, and the bank must give one
   evidence:
     - doc: rg271
       quote: closes the complaint by the end of the fifth business day after receipt
       ref: RG 271.71
+    - doc: rg271
+      quote: if the complainant requests a written response
+      ref: RG 271.75
+  notes: >-
+    The RG 271.75 exception (you can ask for a written response) was missing from the first
+    draft; found when checking against the source.
   reviewed: false
 
 - id: complaints-10
@@ -707,7 +716,8 @@
   answer: >-
     Yes. For most complaints (other than superannuation) it's the earlier of six years from
     when you first became aware (or should have) of your loss, or two years from when the
-    bank gave its final response.
+    bank gave its final response. AFCA can still accept a complaint outside these limits if
+    it considers special circumstances apply, or if the bank agrees.
   key_points:
     - Six years from when you became aware of the loss
     - Two years from the bank's final (IDR) response
@@ -723,7 +733,8 @@
   category: answerable
   topic: afca
   answer: >-
-    No. For non-superannuation complaints, AFCA's decision isn't binding unless you accept it.
+    No. For non-superannuation complaints, AFCA's decision isn't binding unless you accept it,
+    and you keep the right to reject it and take your complaint elsewhere, such as a court.
     If you accept it, it binds both you and the firm, and you may have to accept it as full
     and final settlement of your claim.
   key_points:
@@ -733,6 +744,9 @@
     - doc: rg267
       quote: AFCA decisions are not binding unless the consumer accepts the scheme’s decision
       ref: RG 267.179
+    - doc: rg267
+      quote: it will be binding on both parties
+      ref: RG 267.149
   reviewed: false
 
 - id: afca-04
@@ -740,16 +754,21 @@
   category: answerable
   topic: afca
   answer: >-
-    Complaining to your bank first (IDR) is the first step. If you go to AFCA first, AFCA can
-    refer the complaint back to the bank for a final chance to resolve it within a set
-    timeframe before AFCA deals with it.
+    Complaining to your bank first (internal dispute resolution) is the first step. If you go
+    to AFCA before the bank has dealt with it, AFCA registers the complaint and refers it back
+    to the bank, which then has its usual timeframe to resolve it. If it isn't resolved, AFCA
+    takes it forward.
   key_points:
     - Complaining to the bank first is the first step
-    - AFCA can refer the complaint back to the bank
+    - AFCA refers the complaint back to the bank
+    - If the bank doesn't resolve it, AFCA continues with it
   evidence:
     - doc: rg267
       quote: IDR is the first step to resolve consumer and small business complaints
       ref: RG 267.187
+    - doc: rg267
+      quote: register and refer the complaint back to the firm
+      ref: RG 267.195
   reviewed: false
 
 - id: afca-05
@@ -758,8 +777,9 @@
   topic: afca
   answer: >-
     At a minimum, AFCA must compensate for direct loss or damage caused by the firm's breach
-    of an obligation it owed you, but not punitive or exemplary damages. Awards are subject
-    to compensation caps, and AFCA may also award interest.
+    of an obligation it owed you, but not punitive or exemplary damages. It may also consider
+    non-financial loss where appropriate. Awards are subject to compensation caps, and AFCA
+    may also award interest.
   key_points:
     - Direct loss or damage caused by the firm's breach
     - Not punitive or exemplary damages

@@ -312,11 +312,13 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 
 ### [ ] `complaints-09` — My bank sorted out my complaint in a couple of days. Do they still have to send me a formal written response?
 
-**Reference answer:** Not necessarily. If the bank closes the complaint by the end of the fifth business day because it resolved it to your satisfaction, or gave an explanation or apology when nothing more can be done, it doesn't have to send a formal IDR response.
+**Reference answer:** Not necessarily. If the bank closes the complaint by the end of the fifth business day because it resolved it to your satisfaction, or gave an explanation or apology when nothing more can be done, it doesn't have to send a formal IDR response. But it must still give you a written response if you ask for one, or if the complaint is about hardship, a declined insurance claim or the value of an insurance claim.
 
-**Must say:** No formal response is needed if closed within five business days; Only if resolved to your satisfaction or explained/apologised for
+**Must say:** No formal response is needed if closed within five business days; Only if resolved to your satisfaction or explained/apologised for; You can still ask for a written response, and the bank must give one
 
-**Sources:** rg271 (RG 271.71)
+**Sources:** rg271 (RG 271.71); rg271 (RG 271.75)
+
+*Note: The RG 271.75 exception (you can ask for a written response) was missing from the first draft; found when checking against the source.*
 
 
 ### [ ] `complaints-10` — I got a default notice on my loan and I think it's wrong. How long does the lender have to respond to my complaint?
@@ -359,7 +361,7 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 
 ### [ ] `afca-02` — Is there a time limit for taking my complaint to AFCA?
 
-**Reference answer:** Yes. For most complaints (other than superannuation) it's the earlier of six years from when you first became aware (or should have) of your loss, or two years from when the bank gave its final response.
+**Reference answer:** Yes. For most complaints (other than superannuation) it's the earlier of six years from when you first became aware (or should have) of your loss, or two years from when the bank gave its final response. AFCA can still accept a complaint outside these limits if it considers special circumstances apply, or if the bank agrees.
 
 **Must say:** Six years from when you became aware of the loss; Two years from the bank's final (IDR) response; Whichever is earlier
 
@@ -368,25 +370,25 @@ and the key points are what a correct answer must say. Then set `reviewed: true`
 
 ### [ ] `afca-03` — If AFCA makes a decision on my complaint, do I have to accept it?
 
-**Reference answer:** No. For non-superannuation complaints, AFCA's decision isn't binding unless you accept it. If you accept it, it binds both you and the firm, and you may have to accept it as full and final settlement of your claim.
+**Reference answer:** No. For non-superannuation complaints, AFCA's decision isn't binding unless you accept it, and you keep the right to reject it and take your complaint elsewhere, such as a court. If you accept it, it binds both you and the firm, and you may have to accept it as full and final settlement of your claim.
 
 **Must say:** No, it's only binding if you accept it; If you accept, it binds both parties
 
-**Sources:** rg267 (RG 267.179)
+**Sources:** rg267 (RG 267.179); rg267 (RG 267.149)
 
 
 ### [ ] `afca-04` — Can I skip my bank and go straight to AFCA?
 
-**Reference answer:** Complaining to your bank first (IDR) is the first step. If you go to AFCA first, AFCA can refer the complaint back to the bank for a final chance to resolve it within a set timeframe before AFCA deals with it.
+**Reference answer:** Complaining to your bank first (internal dispute resolution) is the first step. If you go to AFCA before the bank has dealt with it, AFCA registers the complaint and refers it back to the bank, which then has its usual timeframe to resolve it. If it isn't resolved, AFCA takes it forward.
 
-**Must say:** Complaining to the bank first is the first step; AFCA can refer the complaint back to the bank
+**Must say:** Complaining to the bank first is the first step; AFCA refers the complaint back to the bank; If the bank doesn't resolve it, AFCA continues with it
 
-**Sources:** rg267 (RG 267.187)
+**Sources:** rg267 (RG 267.187); rg267 (RG 267.195)
 
 
 ### [ ] `afca-05` — What kind of compensation can AFCA award?
 
-**Reference answer:** At a minimum, AFCA must compensate for direct loss or damage caused by the firm's breach of an obligation it owed you, but not punitive or exemplary damages. Awards are subject to compensation caps, and AFCA may also award interest.
+**Reference answer:** At a minimum, AFCA must compensate for direct loss or damage caused by the firm's breach of an obligation it owed you, but not punitive or exemplary damages. It may also consider non-financial loss where appropriate. Awards are subject to compensation caps, and AFCA may also award interest.
 
 **Must say:** Direct loss or damage caused by the firm's breach; Not punitive or exemplary damages
 
