@@ -75,7 +75,7 @@ def test_build_search_and_cite(tmp_path):
 
     top = store.search("how many days does a bank have to respond to a complaint", k=1)[0]
     assert top.title == "Test RG"
-    assert top.citation().startswith("Test RG, p. 1")
+    assert top.citation() == "Test RG, pp. 1–2"
 
     top = store.search("caller wants remote access to my computer screen", k=1)[0]
     assert top.title.startswith("Scamwatch")

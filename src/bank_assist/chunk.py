@@ -5,6 +5,8 @@ Rules (see docs/decision-log.md for why):
 - Start a fresh chunk at a new heading, unless the current one is still tiny.
 - When a chunk is cut only because it is full, the next one repeats the last
   `overlap_words` words, so an answer split across the boundary is not lost.
+  Not between two numbered paragraphs (RG 271.56 | RG 271.57): those are
+  self-contained, and overlap would put one rule's words in another's citation.
 - Paragraphs longer than a chunk are split at sentence boundaries.
 """
 
@@ -26,6 +28,8 @@ class Chunk:
     heading: str | None
     page_start: int | None
     page_end: int | None
+    ref_start: str | None  # first and last numbered paragraph, e.g. "RG 271.56"
+    ref_end: str | None
     text: str
     n_words: int
     publisher: str
@@ -80,7 +84,7 @@ def chunk_paragraphs(
     units: list[Paragraph] = []
     for p in paragraphs:
         if len(p.text.split()) > settings.chunk_words:
-            units.extend(Paragraph(t, p.heading, p.page) for t in _split_long(p.text, settings.chunk_words))
+            units.extend(Paragraph(t, p.heading, p.page, p.ref) for t in _split_long(p.text, settings.chunk_words))
         else:
             units.append(p)
 
@@ -96,6 +100,7 @@ def chunk_paragraphs(
         text = "\n".join(p.text for p in buf)
         pages = [p.page for p in buf if p.page is not None]
         headings = [p.heading for p in buf if p.heading]
+        refs = [p.ref for p in buf if p.ref]
         chunks.append(
             Chunk(
                 chunk_id=f"{doc_id}::{len(chunks):04d}",
@@ -105,6 +110,8 @@ def chunk_paragraphs(
                 heading=headings[0] if headings else None,
                 page_start=min(pages) if pages else None,
                 page_end=max(pages) if pages else None,
+                ref_start=refs[0] if refs else None,
+                ref_end=refs[-1] if refs else None,
                 text=text,
                 n_words=len(text.split()),
                 publisher=publisher,
@@ -122,9 +129,12 @@ def chunk_paragraphs(
             buf = []
         elif buf and current + n > settings.chunk_words:
             flush()
-            # Carry the tail of the previous chunk forward as overlap.
-            tail = " ".join(buf[-1].text.split()[-settings.overlap_words :])
-            buf = [Paragraph(tail, buf[-1].heading, buf[-1].page)] if settings.overlap_words else []
+            # Carry the tail of the previous chunk forward as overlap, unless the cut
+            # falls cleanly between two different numbered paragraphs.
+            prev = buf[-1]
+            clean_cut = prev.ref is not None and unit.ref is not None and prev.ref != unit.ref
+            tail = " ".join(prev.text.split()[-settings.overlap_words :])
+            buf = [Paragraph(tail, prev.heading, prev.page, prev.ref)] if settings.overlap_words and not clean_cut else []
             if words_in(buf) + n > settings.chunk_words:
                 buf = []
         buf.append(unit)
@@ -133,11 +143,15 @@ def chunk_paragraphs(
     if buf and chunks and words_in(buf) < settings.min_chunk_words:
         last = chunks.pop()
         tail_pages = [p.page for p in buf if p.page is not None]
+        tail_refs = [p.ref for p in buf if p.ref]
         merged_text = last.text + "\n" + "\n".join(p.text for p in buf)
         last.text = merged_text
         last.n_words = len(merged_text.split())
         if tail_pages:
             last.page_end = max([last.page_end or 0, *tail_pages])
+        if tail_refs:
+            last.ref_start = last.ref_start or tail_refs[0]
+            last.ref_end = tail_refs[-1]
         chunks.append(last)
     else:
         flush()

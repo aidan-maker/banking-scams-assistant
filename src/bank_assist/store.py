@@ -22,14 +22,33 @@ class Hit:
     heading: str | None
     page_start: int | None
     page_end: int | None
+    ref_start: str | None = None
+    ref_end: str | None = None
+
+    def pages(self) -> str:
+        if not self.page_start:
+            return ""
+        if self.page_end and self.page_end != self.page_start:
+            return f"pp. {self.page_start}–{self.page_end}"
+        return f"p. {self.page_start}"
+
+    def refs(self) -> str:
+        """"RG 271.56" or "RG 271.56–271.60" (the guide number is not repeated)."""
+        if not self.ref_start:
+            return ""
+        if self.ref_end and self.ref_end != self.ref_start:
+            return f"{self.ref_start}–{self.ref_end.rsplit(' ', 1)[-1]}"
+        return self.ref_start
 
     def citation(self) -> str:
-        where = ""
-        if self.page_start:
-            where = f", p. {self.page_start}" + (f"–{self.page_end}" if self.page_end and self.page_end != self.page_start else "")
-        elif self.heading:
-            where = f" › {self.heading}"
-        return f"{self.title}{where}"
+        """Most precise location available: paragraph numbers, then pages, then heading."""
+        if self.refs():
+            return f"{self.title}, {self.refs()} ({self.pages()})" if self.pages() else f"{self.title}, {self.refs()}"
+        if self.pages():
+            return f"{self.title}, {self.pages()}"
+        if self.heading:
+            return f"{self.title} › {self.heading}"
+        return self.title
 
 
 def _clean_meta(chunk: Chunk) -> dict:
@@ -85,6 +104,8 @@ class VectorStore:
                     heading=meta.get("heading"),
                     page_start=meta.get("page_start"),
                     page_end=meta.get("page_end"),
+                    ref_start=meta.get("ref_start"),
+                    ref_end=meta.get("ref_end"),
                 )
             )
         return hits
