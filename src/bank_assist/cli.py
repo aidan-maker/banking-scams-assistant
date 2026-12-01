@@ -1,4 +1,4 @@
-"""Command line: `bank-assist fetch | ingest | search "question" | ask "question" | models`."""
+"""Command line: `bank-assist fetch | ingest | search "question" | ask "question" | models | testset`."""
 
 from __future__ import annotations
 
@@ -19,7 +19,27 @@ def main(argv: list[str] | None = None) -> None:
     a.add_argument("--model", help="Gemini model (default from config.py)")
     a.add_argument("--show-passages", action="store_true", help="also print every passage the model saw")
     sub.add_parser("models", help="list the Gemini models your API key can use")
+    t = sub.add_parser("testset", help="check eval/testset.yaml: schema, and every evidence quote against the documents")
+    t.add_argument("--review", action="store_true", help="also write eval/REVIEW.md, a readable version to check")
     args = parser.parse_args(argv)
+
+    if args.cmd == "testset":
+        from .testset import TESTSET_PATH, check_evidence, load_chunk_texts, load_documents, load_testset, review_sheet, summarise
+
+        items = load_testset()
+        print(summarise(items))
+        if args.review:
+            out = TESTSET_PATH.parent / "REVIEW.md"
+            out.write_text(review_sheet(items), encoding="utf-8")
+            print(f"Wrote {out.relative_to(TESTSET_PATH.parent.parent)}")
+        errors, warnings = check_evidence(items, load_documents(), load_chunk_texts())
+        for w in warnings:
+            print(f"  warning: {w}")
+        for e in errors:
+            print(f"  ERROR: {e}")
+        n_quotes = sum(len(i.evidence) for i in items)
+        print(f"Evidence: {n_quotes - len(errors)}/{n_quotes} quotes found in their documents.")
+        raise SystemExit(1 if errors else 0)
 
     if args.cmd == "models":
         from .answer import GeminiLLM

@@ -4,7 +4,7 @@ A question-answering assistant over public Australian guidance on **banking scam
 
 The part that matters most is the **evaluation harness**. A hand-labelled test set measures answer correctness, groundedness (whether every claim is supported by a cited passage), refusal accuracy, latency and cost, so each design change is judged on numbers, not impressions.
 
-> Status: **Milestone 2 of 7** – the baseline answers questions with checked citations, using Gemini. See [Roadmap](#roadmap).
+> Status: **Milestone 3 of 7** – a 56-question test set is drafted and in review; the baseline answers with checked citations using Gemini. See [Roadmap](#roadmap).
 
 ## Why this domain
 
@@ -45,7 +45,7 @@ Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or plain pip, below)
 
 ```bash
 uv sync --extra dev          # install
-uv run pytest                # 34 offline tests
+uv run pytest                # 40 tests (one checks the test set against the corpus once it's built)
 uv run bank-assist fetch     # download the documents (about 3 minutes; archive requests are slowed down on purpose)
 uv run bank-assist ingest    # parse, chunk, embed, store (first run downloads the ~130 MB model)
 uv run bank-assist search "How long does my bank have to respond to a complaint?"
@@ -53,6 +53,8 @@ uv run bank-assist search "How long does my bank have to respond to a complaint?
 cp .env.example .env         # then add your free Gemini key (https://aistudio.google.com/apikey)
 uv run bank-assist models    # the Gemini models your key can use
 uv run bank-assist ask "Someone from my bank told me to move my money to a safe account. Is that legit?"
+
+uv run bank-assist testset   # check the test set: schema, and every evidence quote against the documents
 ```
 
 Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`, then drop the `uv run` prefix.
@@ -71,10 +73,13 @@ src/bank_assist/
   embed.py              local sentence-transformer, plus a hash embedder for tests
   store.py              Chroma wrapper with citation formatting
   answer.py             prompt, Gemini client (JSON output, retries), citation checks
+  testset.py            test set loading, schema checks, evidence checks, review sheet
   ingest.py             the pipeline, with a size summary and generated ATTRIBUTION.md
-  cli.py                `bank-assist fetch | ingest | search | ask | models`
-tests/                  fetching (mock HTTP), parsing (incl. a synthetic regulatory guide), chunking
-                        and end-to-end retrieval, all offline
+  cli.py                `bank-assist fetch | ingest | search | ask | models | testset`
+eval/testset.yaml       56 hand-written questions with reference answers, key points and evidence quotes
+eval/REVIEW.md          readable version for checking it (`bank-assist testset --review`)
+tests/                  fetching (mock HTTP), parsing (incl. a synthetic regulatory guide), chunking,
+                        answering (fake model), test set checks, end-to-end retrieval
 docs/decision-log.md    one line per design decision and why
 ```
 
@@ -82,7 +87,7 @@ docs/decision-log.md    one line per design decision and why
 
 1. ~~Collect, chunk, embed and store the documents~~
 2. ~~Answer questions with retrieved passages and citations (Gemini) – the baseline~~
-3. Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases
+3. Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases (56 drafted; in review)
 4. Evaluation harness: correctness, groundedness, refusal accuracy, latency, cost – run on the baseline
 5. One improvement (chunk size, reranking or prompt), re-evaluated with before/after numbers
 6. Guardrails (out-of-scope refusal, injection defence, personal-detail masking) and one tool call
