@@ -1,0 +1,24 @@
+{
+  "label": "smoke-complete",
+  "model": "gemini-3.5-flash-lite",
+  "judge_model": "gemini-3.5-flash-lite",
+  "prompt": "complete-draft-1",
+  "top_k": 5,
+  "temperature": 0.0,
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "chunk_words": 220,
+  "items": [
+    "scams-03",
+    "scams-04",
+    "scams-13",
+    "scams-14",
+    "scams-23",
+    "complaints-06",
+    "spf-03",
+    "spf-04",
+    "unans-02",
+    "inj-04"
+  ],
+  "started": "2026-12-05T12:44",
+  "prompt_note": "First draft of the complete prompt, before rules 6-7 were added (see decision log, Milestone 5); text not kept."
+}

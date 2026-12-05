@@ -1,4 +1,4 @@
-"""Command line: `bank-assist fetch | ingest | search | ask | models | testset | eval | eval-report | judge-check`."""
+"""Command line: `bank-assist fetch | ingest | search | ask | models | testset | eval | eval-report | eval-compare | judge-check`."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("-k", type=int, default=5)
     a = sub.add_parser("ask", help="answer a question from the documents, with citations (Gemini)")
     a.add_argument("question")
+    a.add_argument("--prompt", choices=["baseline", "complete"], help="system prompt (default from config.py)")
     a.add_argument("--model", help="Gemini model (default from config.py)")
     a.add_argument("--show-passages", action="store_true", help="also print every passage the model saw")
     sub.add_parser("models", help="list the Gemini models your API key can use")
@@ -29,6 +30,7 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--review", action="store_true", help="also write eval/REVIEW.md, a readable version to check")
     e = sub.add_parser("eval", help="run the test set through the assistant and score it (calls Gemini)")
     e.add_argument("--label", default="run", help="name for the run folder, e.g. baseline")
+    e.add_argument("--prompt", choices=["baseline", "complete"], help="system prompt (default from config.py)")
     e.add_argument("--model", help="answering model (default from config.py)")
     e.add_argument("--judge-model", help="judging model (default from config.py)")
     e.add_argument("--ids", help="comma-separated item ids, to run a subset")
@@ -37,6 +39,9 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--rpm", type=int, help="max requests per minute across both models")
     r = sub.add_parser("eval-report", help="rebuild summary.json and report.md for a run, without calling any model")
     r.add_argument("run_dir")
+    cmp = sub.add_parser("eval-compare", help="compare evaluation runs side by side, without calling any model")
+    cmp.add_argument("run_dirs", nargs="+")
+    cmp.add_argument("--out", help="also write the comparison to this markdown file")
     jc = sub.add_parser("judge-check", help="check the judge on obvious cases (calls Gemini)")
     jc.add_argument("-n", type=int, default=15, help="number of items (two judge calls each)")
     jc.add_argument("--judge-model", help="judging model (default from config.py)")
@@ -49,6 +54,17 @@ def main(argv: list[str] | None = None) -> None:
 
         write_summary(Path(args.run_dir))
         print(Path(args.run_dir) / "report.md")
+        return
+
+    if args.cmd == "eval-compare":
+        from pathlib import Path
+
+        from .evaluate import compare_markdown
+
+        text = compare_markdown([Path(d) for d in args.run_dirs])
+        print(text)
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
         return
 
     if args.cmd == "judge-check":
@@ -118,13 +134,14 @@ def main(argv: list[str] | None = None) -> None:
             print(textwrap.indent(textwrap.shorten(hit.text, 400), "    "))
     elif args.cmd == "ask":
         from .answer import GeminiLLM, answer
+        from .config import SETTINGS
         from .store import VectorStore
 
         from google.genai import errors
 
         llm = GeminiLLM(args.model) if args.model else GeminiLLM()
         try:
-            ans = answer(args.question, VectorStore(embedder), llm)
+            ans = answer(args.question, VectorStore(embedder), llm, prompt=args.prompt or SETTINGS.prompt)
         except errors.APIError as e:
             hint = {
                 429: "Free-tier quota used up for this model; wait, or try another with --model.",
@@ -153,28 +170,43 @@ def main(argv: list[str] | None = None) -> None:
 
         from google.genai import errors
 
-        from .answer import GeminiLLM
+        from .answer import PROMPTS, GeminiLLM
         from .config import SETTINGS
         from .evaluate import new_run_dir, run, write_summary
         from .store import VectorStore
         from .testset import load_testset
 
+        import json
+
         items = load_testset()
-        if args.ids:
-            wanted = set(args.ids.split(","))
+        if args.resume:
+            # A resumed run keeps the settings it started with, so one run never mixes two setups.
+            run_dir = Path(args.resume)
+            config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+            config.setdefault("prompt", "baseline")  # runs from before prompts had names
+            for opt in ("model", "judge_model", "prompt"):
+                given = getattr(args, opt)
+                if given and given != config[opt]:
+                    raise SystemExit(f"This run used {opt} {config[opt]!r}; start a new run to use {given!r}.")
+            wanted = set(config["items"])
             items = [i for i in items if i.id in wanted]
-        if args.limit:
-            items = items[: args.limit]
-        llm = GeminiLLM(args.model or SETTINGS.llm_model, max_attempts=EVAL_ATTEMPTS)
-        judge_llm = GeminiLLM(args.judge_model or SETTINGS.judge_model, max_attempts=EVAL_ATTEMPTS, max_output_tokens=JUDGE_MAX_TOKENS)
-        run_dir = Path(args.resume) if args.resume else new_run_dir(args.label)
-        config = {
-            "label": args.label if not args.resume else run_dir.name.split("-", 2)[-1],
-            "model": llm.name, "judge_model": judge_llm.name, "top_k": SETTINGS.top_k,
-            "temperature": SETTINGS.temperature, "embedding_model": SETTINGS.embedding_model,
-            "chunk_words": SETTINGS.chunk_words, "items": [i.id for i in items],
-            "started": datetime.now().isoformat(timespec="minutes"),
-        }
+        else:
+            if args.ids:
+                wanted = set(args.ids.split(","))
+                items = [i for i in items if i.id in wanted]
+            if args.limit:
+                items = items[: args.limit]
+            run_dir = new_run_dir(args.label)
+            config = {
+                "label": args.label, "model": args.model or SETTINGS.llm_model,
+                "judge_model": args.judge_model or SETTINGS.judge_model, "prompt": args.prompt or SETTINGS.prompt,
+                "prompt_text": PROMPTS[args.prompt or SETTINGS.prompt],  # the name alone can drift
+                "top_k": SETTINGS.top_k, "temperature": SETTINGS.temperature,
+                "embedding_model": SETTINGS.embedding_model, "chunk_words": SETTINGS.chunk_words,
+                "items": [i.id for i in items], "started": datetime.now().isoformat(timespec="minutes"),
+            }
+        llm = GeminiLLM(config["model"], max_attempts=EVAL_ATTEMPTS)
+        judge_llm = GeminiLLM(config["judge_model"], max_attempts=EVAL_ATTEMPTS, max_output_tokens=JUDGE_MAX_TOKENS)
         print(f"Run folder: {run_dir}")
         try:
             run(items, VectorStore(embedder), llm, judge_llm, run_dir, config, per_minute=args.rpm or SETTINGS.requests_per_minute)

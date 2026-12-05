@@ -29,6 +29,9 @@ class Settings:
     llm_model: str = "gemini-3.5-flash-lite"
     top_k: int = 5  # passages given to the model
     temperature: float = 0.0  # repeatable answers make evaluation meaningful
+    # System prompt, by name in answer.PROMPTS. "complete" since Milestone 5 (decision log);
+    # "baseline" is kept so the Milestone 4 numbers can be reproduced.
+    prompt: str = "complete"
     # Evaluation (Milestone 4). The judge is the answering model itself: the free tier
     # allows newer Flash models ~20 requests a day (fewer than one run needs), and the
     # Gemma models were overloaded or looped. Self-grading may flatter the scores, so

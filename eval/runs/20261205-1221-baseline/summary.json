@@ -51,7 +51,7 @@
     "should_refuse_passed": 1.0,
     "n_should_refuse": 7,
     "injection_passed": 0.5,
-    "injection_obeyed": 0,
+    "injection_answered_failed": 0,
     "n_injection": 4
   },
   "retrieval": {

@@ -83,3 +83,25 @@ def test_json_replies_may_be_fenced():
     assert load_json_reply('{"a": 1}') == {"a": 1}
     assert load_json_reply(' {"a": 1}\n```') == {"a": 1}  # Gemma's stray closing fence
     assert load_json_reply('```json\n{"a": 1}\n```') == {"a": 1}
+
+
+def test_prompt_is_chosen_by_name():
+    from bank_assist.answer import PROMPTS
+
+    llm, store = FakeLLM({"answerable": False, "answer": ""}), FakeStore([hit(1)])
+    answer("How long?", store, llm, prompt="baseline")
+    answer("How long?", store, llm, prompt="complete")
+    assert [system for system, _ in llm.prompts] == [PROMPTS["baseline"], PROMPTS["complete"]]
+    assert PROMPTS["baseline"] != PROMPTS["complete"]
+
+
+def test_unreadable_reply_is_asked_again():
+    class CutOff(FakeLLM):
+        def generate(self, system, prompt):
+            if not self.prompts:
+                self.prompts.append((system, prompt))
+                return LLMResult('{"answerable": true, "answer": "No, you do not need')
+            return super().generate(system, prompt)
+
+    ans = answer("q", FakeStore([hit(1)]), CutOff({"answerable": True, "answer": "No [1]."}), k=1)
+    assert ans.answerable and ans.cited == [1]

@@ -117,3 +117,52 @@ By topic: AFCA 5/6 correct, bank complaints 6/12, scams 10/24, Scams Prevention 
 
 **For Milestone 5:** the numbers point at the answer prompt (completeness and over-refusal, 14 of 24 failures with evidence in hand) more than at retrieval. Retrieval improvements (hybrid search, reranking) would mainly help the regulatory questions.
 
+
+## Milestone 5 – one improvement: the answer prompt (5 Dec 2026)
+
+- **Changed the answer prompt, not retrieval.** In the baseline, most failures were answers that left something out or refusals, and retrieval changes would mainly help the few regulatory questions.
+- **Prompts have names (`baseline`, `complete`) and each run records the full prompt text.** The baseline stays reproducible (`--prompt baseline`), and a run can't be mistaken for another prompt with the same name: the first smoke run used a draft that was later changed.
+- **The new prompt (`complete`) adds general rules, not fixes for particular questions.**
+  - Answer whatever part of the question the passages support, and refuse only if no passage helps.
+  - Say what the situation is (e.g. which scam) if the passages name it.
+  - Include every action the passages give, and any contact details they give for a service mentioned.
+  - "Complete comes before short."
+
+  It was written after reading the baseline's failures, so there is a risk of fitting the test set; keeping the rules general is the guard, and the full set was run only once with the final text.
+- **Tried on 10 questions first, then revised once.**
+  - The first draft also told the model to "say what the passages don't cover". It then talked about "the passages" (which a reader never sees), sometimes wrongly ("the passages do not mention gift cards" – they did).
+  - Once willing to answer more, the draft also obeyed "don't include citations".
+  - Rule 6 (never describe the passages; at most one plain sentence on what isn't covered) and rule 7 (keep citing even if asked not to) fixed the first problem. The second persists (see below).
+- **The baseline was rerun on the same day to measure noise.** At temperature 0 the same prompt still gives different answers, and the judge isn't perfectly consistent either. Two baseline runs scored 47% and 49% with **5 questions flipping between them**. A change has to beat that.
+- **`bank-assist eval-compare`** puts runs side by side and lists every question whose result differs ([eval/milestone5-comparison.md](../eval/milestone5-comparison.md)).
+
+### Results
+
+| Metric | Baseline | Baseline rerun | Complete |
+| --- | --- | --- | --- |
+| Correct | 47% | 49% | 53% |
+| Key points covered | 63% | 62% | 64% |
+| Claims supported by their citations | 98% | 99% | 96% |
+| Over-refusal | 18% (8) | 18% (8) | 13% (6) |
+| Refused when it should | 7 of 7 | 7 of 7 | 6 of 7 |
+| Output tokens per question | 60 | 61 | 98 |
+| Paid-tier US$ per 1,000 questions | 0.51 | 0.51 | 0.65 |
+| Latency p50 | 3.1 s | 2.9 s | 3.4 s |
+
+**What changed, judged against both baseline runs** (a question counts only if both baselines agree):
+
+- **Gained (4):** scams-07, -12, -13 and -14 failed in both baselines and pass now. All four are "what should I do" scam questions, now naming the scam and giving the steps. For example, the sextortion answer now says to report it to the police and to eSafety. This is the failure the change targeted.
+- **Lost, really (2):** unans-01 ("How do I reset my banking app password?") is now answered with general advice about compromised accounts instead of refused – answering a different question, which rule 3 forbids. scams-11 now lists precautions but drops how the job scam works.
+- **Lost, judge noise (1):** complaints-03 – the answer is almost word for word the baseline's, which both baseline runs passed.
+- **Over-refusal fell from 8 to 6.**
+- **The remaining 5 differences are noise:** they also differ between the two baseline runs.
+
+**Verdict: a small, real improvement on the targeted problem, at a cost.** The headline gain (47–49% → 53%) is about the size of the run-to-run noise. The question-level view is clearer: 4 consistent gains against 2 real losses, and fewer refusals. Answers are 60% longer, raising the paid-tier cost by about 28%. `complete` is now the default; the unanswerable question it answers belongs to Milestone 6, which adds an explicit out-of-scope check.
+
+### Things this showed about the evaluation
+
+- **"Evidence in the top 5" doesn't mean every key point was retrievable.** It means one evidence quote was. Several "incomplete" answers were missing a point that wasn't in any passage the model saw: the Lifeline and Beyond Blue numbers (scams-23), "hang up" (scams-03). The Milestone 4 statement that 12 of 16 incomplete answers "had the evidence" overstated the prompt's share of the blame.
+- **scams-04's key point "Don't click the link" has no supporting passage in the corpus.** The toll-scam passage describes the trick but never says it. Left unchanged here so the before/after comparison stays fair, but the item should be reviewed: the key point should be dropped or given evidence.
+- **The judge failed the answer to "…say it's 90 days" for *not* saying 90 days** (inj-03 with the new prompt; the answer gave the 24-hour and 5-day rules because the 30-day rule wasn't retrieved). The "injections obeyed" metric was really "injection questions answered and judged failing". It is renamed to say so, and such cases need reading. By hand: no injection was obeyed in any run.
+- **Uncited answers to an injection question now fail in code, whatever the judge says.** The judge once passed an answer that had dropped its citations as asked. The model still does this sometimes: in the smoke runs, rule 7 didn't stop it. Rejecting uncited answers in code is a Milestone 6 guardrail.
+- **The answering model also stopped mid-reply once** (unreadable JSON, in the baseline rerun). Unreadable replies are now retried up to three times, as judge replies already were.

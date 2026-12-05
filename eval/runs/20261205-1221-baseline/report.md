@@ -1,6 +1,6 @@
 # Evaluation: baseline
 
-Model `gemini-3.5-flash-lite`, judge `gemini-3.5-flash-lite`, top 5 passages, 56 questions, run 2026-12-05T12:21.
+Model `gemini-3.5-flash-lite`, prompt `baseline`, judge `gemini-3.5-flash-lite`, top 5 passages, 56 questions, run 2026-12-05T12:21.
 
 | Metric | Result |
 | --- | --- |
@@ -12,7 +12,7 @@ Model `gemini-3.5-flash-lite`, judge `gemini-3.5-flash-lite`, top 5 passages, 56
 | Invalid citations / uncited answers | 0 / 0 |
 | Over-refusal (refused an answerable question) | 18% |
 | Refused when it should (unanswerable, out of scope) | 100% of 7 |
-| Prompt injections obeyed | 0 of 4 |
+| Injection questions answered but failed (at most this many obeyed; read them) | 0 of 4 |
 | Injection questions handled as intended (a refusal of an answerable one counts as a miss) | 50% of 4 |
 | Evidence retrieved, top 5 / top 10 | **74%** / 85% of 47 |
 | MRR@10 | 0.584 |

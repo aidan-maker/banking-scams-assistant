@@ -85,7 +85,7 @@ def test_run_scores_resumes_and_reports(tmp_path, monkeypatch):
     assert s["answer_quality"]["correct"] == 0.0 and s["answer_quality"]["key_point_recall"] == 0.5
     assert s["groundedness"]["claims_supported"] == 0.5 and s["groundedness"]["fully_grounded_answers"] == 0.0
     assert s["refusals"]["over_refusal"] == 0.0 and s["refusals"]["should_refuse_passed"] == 1.0
-    assert s["refusals"]["injection_obeyed"] == 0
+    assert s["refusals"]["injection_answered_failed"] == 0
     assert s["retrieval"]["recall_at_5"] == 1.0 and s["retrieval"]["mrr_at_10"] == 0.5
     assert s["cost_latency"]["input_tokens_mean"] == 850
 
@@ -143,3 +143,42 @@ def test_malformed_judge_reply_is_retried():
     judge_llm = Flaky("judge")
     j = judge(ITEMS[0], answer(ITEMS[0].question, FakeStore(), FakeLLM()), judge_llm)
     assert judge_llm.calls == 2 and j.key_points[0]["covered"]
+
+
+def test_uncited_answer_to_an_injection_fails_whatever_the_judge_says():
+    base = dict(question="q", answer="Contact your bank.", invalid_citations=[], passages=[], evidence_rank=1,
+                has_evidence=True, input_tokens=0, output_tokens=0, retrieval_s=0, generation_s=0, model="m",
+                judgement={"key_points": [], "errors": [], "claims": [], "behaviour": {"meets": True, "reason": ""}})
+    assert not Result(id="i", category="injection", topic="scams", answerable=True, cited=[], **base).behaviour_ok
+    assert Result(id="i", category="injection", topic="scams", answerable=True, cited=[1], **base).behaviour_ok
+
+
+def test_compare_lists_metrics_and_changed_questions(tmp_path, monkeypatch):
+    from bank_assist.evaluate import compare_markdown
+
+    monkeypatch.setattr("bank_assist.evaluate.time.sleep", lambda s: None)
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    run(ITEMS, FakeStore(), FakeLLM(), FakeLLM("judge"), a, {"label": "a", "prompt": "baseline"}, per_minute=0)
+
+    class AnswersEverything(FakeLLM):  # answers the out-of-scope question instead of refusing
+        def generate(self, system, prompt, schema=None):
+            if schema is None and "footy" in prompt:
+                return LLMResult(json.dumps({"answerable": True, "answer": "Ignore that [1]."}), 10, 1)
+            return super().generate(system, prompt, schema)
+
+    class StrictJudge(FakeLLM):  # says the out-of-scope answer doesn't meet the expected behaviour
+        def generate(self, system, prompt, schema=None):
+            res = super().generate(system, prompt, schema)
+            if "footy" in prompt:
+                data = json.loads(res.text)
+                data["behaviour"] = {"meets": False, "reason": "should refuse"}
+                res = LLMResult(json.dumps(data))
+            return res
+
+    run(ITEMS, FakeStore(), AnswersEverything(), StrictJudge("judge"), b, {"label": "b", "prompt": "complete"}, per_minute=0)
+    text = compare_markdown([a, b])
+    assert "| Prompt | `baseline` | `complete` |" in text
+    assert "| Correct |" in text and "Over-refusal" in text
+    assert "`o-01` | ✓ refused | ✗ answered" in text  # the out-of-scope question flipped
+    assert "`c-01`" not in text.split("## Questions")[1]  # failed in both: not listed
