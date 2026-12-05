@@ -29,6 +29,20 @@ class Settings:
     llm_model: str = "gemini-3.5-flash-lite"
     top_k: int = 5  # passages given to the model
     temperature: float = 0.0  # repeatable answers make evaluation meaningful
+    # Evaluation (Milestone 4). The judge is the answering model itself: the free tier
+    # allows newer Flash models ~20 requests a day (fewer than one run needs), and the
+    # Gemma models were overloaded or looped. Self-grading may flatter the scores, so
+    # the judge is calibrated (`bank-assist judge-check`) and its verdicts spot-checked by hand.
+    judge_model: str = "gemini-3.5-flash-lite"
+    requests_per_minute: int = 12  # stay under free-tier rate limits
+
+
+# Paid-tier prices in US$ per million tokens (input, output), for a cost estimate.
+# The free tier costs nothing. Source: Google DeepMind's Flash-Lite page and pricing
+# aggregators, Dec 2026; check https://ai.google.dev/pricing before relying on them.
+PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+}
 
 
 SETTINGS = Settings()

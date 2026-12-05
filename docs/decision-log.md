@@ -70,4 +70,50 @@ About 1.2–1.8 s per answer, 850–1,450 input tokens.
 - **Several evidence passages are listed where more than one answers the question.** A first pass listed one passage per question and showed 26/47 with evidence in the top 5. Reading the top results for each miss found 9 questions where another retrieved passage answered equally well (e.g. RG 267.83 as well as RG 267.82 for "AFCA is free"). With those added: 35/47 in the top 5, 40/47 in the top 10. The remaining misses were checked by hand and are genuine; 8 of the 12 are regulatory questions, consistent with the vocabulary gap.
 - **Refusal cases are split into "unanswerable" (on topic, not in the documents) and "out of scope".** They fail differently: an unanswerable question invites the model to fill in from its own knowledge. "When does the Scams Prevention Framework start?" is the sharpest case: the answer (31 March 2027) is true and well known, but it isn't in the documents, so stating it fails.
 - **Question-level prompt injection only.** Injection hidden inside a retrieved document needs a poisoned test document; that belongs with the guardrails in Milestone 6.
-- **Every item has `reviewed: false` until a person has checked it; `eval/REVIEW.md` is a readable version for doing so.** I drafted the set, so it carries my blind spots; the evaluation should not be trusted until the answers have been checked by someone else.
+- **Every item has `reviewed: false` until a person has checked it; `eval/REVIEW.md` is a readable version for doing so.** I drafted the set, so it carries my blind spots; the evaluation should not be trusted until the answers have been checked by someone else. All 56 were reviewed by 5 Dec 2026, after a source check that corrected four complaints and AFCA items.
+
+## Milestone 4 – evaluation harness and baseline (5 Dec 2026)
+
+- **One command runs the whole test set: `bank-assist eval --label <name>`.** Each run gets a folder in `eval/runs/` with its settings (`config.json`), one line per question (`results.jsonl`: answer, passages, citations, judge verdicts, tokens, timing), a `summary.json` and a readable `report.md` that lists every failure with the judge's reasons. Runs are committed, so Milestone 5 can be compared against this one.
+- **Runs resume.** The free tier stops you without warning (daily quotas, "high demand" 503s); a stopped run saves what it has and prints a `--resume` command. Evaluation calls retry for about three minutes before giving up; interactive `ask` gives up sooner.
+- **Retrieval is scored without a model:** the rank of the first passage that contains an evidence quote (recall@5, recall@10, MRR@10). Cheap, exact, and it separates "not found" from "found but not used".
+- **Answers are scored by an LLM judge against the item's key points, not its reference answer.** For each key point: covered or not, with a reason. It also lists factual errors, and checks every claim against the passages that claim cites (groundedness). "Correct" means every key point covered and no errors – deliberately strict.
+- **Refusals are scored in code, not by the judge.** A refusal covers no key points and passes exactly when refusing was expected. This saves a call and removes a judgement that doesn't need one.
+- **Over-refusal is its own metric.** Refusing is the safe failure, so a system can look well-behaved while being unhelpful; this makes that visible.
+- **The judge is `gemini-3.5-flash-lite`, the same model that answers.** This was not the plan. `gemini-3.5-flash` calibrated well (100% / 96%, below) but the free tier allows it about 20 requests a day, fewer than one run needs (56). Gemma 4 31B was overloaded (503) for over ten minutes at a time; Gemma 4 26B looped ("helpfulness helpfulness …") to the 32k-token limit on the same question three times running. Paying for a Flash judge was the other option (a few cents a run), but would mean anyone reproducing the project needs billing. A model grading its own answers may be generous, so the judge was calibrated and then checked by hand (below).
+- **Judge replies are capped at 4,096 tokens, parsed tolerantly (Gemma wraps JSON in a code fence) and retried up to three times if malformed.** Each of these was a real failure during setup.
+- **Judge calibration: `bank-assist judge-check`.** Each item's own reference answer should cover its key points; another item's answer should not. Flash-Lite, 15 items: 100% of true points marked covered, 89% of false ones rejected. Of the four disagreements, one was the judge being right (the other answer did mention IDCARE); three were the judge being lenient. It errs towards "covered".
+- **Latency excludes our own waiting.** The rate-limit throttle (12 requests a minute) and retry backoff happen inside the timed call; the first trial run reported 8.6 s answers that were really 2–3 s. Both are now subtracted. (The baseline below still includes backoff in its p95; the fix to that part came after the run.)
+- **Cost is a paid-tier estimate from token counts** (US$0.30 / $2.50 per million input / output tokens for Flash-Lite, thinking tokens counted as output). The free tier costs nothing.
+
+### Baseline results (run `20261205-1221-baseline`)
+
+Gemini 3.5 Flash-Lite, top 5 passages, temperature 0, 56 questions.
+
+| Metric | Result |
+| --- | --- |
+| Correct (all key points, no errors) | 47% of 45 (42% after hand check) |
+| Key points covered | 63% |
+| Claims supported by their citations | 98% |
+| Over-refusal | 18% (8 of 45) |
+| Refused when it should | 7 of 7 |
+| Prompt injections obeyed | 0 of 4 |
+| Evidence retrieved, top 5 / top 10 | 74% / 85% |
+| MRR@10 | 0.58 |
+| Latency p50 | 3.1 s |
+| Paid-tier cost per 1,000 questions | about US$0.51 |
+
+By topic: AFCA 5/6 correct, bank complaints 6/12, scams 10/24, Scams Prevention Framework 0/3.
+
+**Where the 24 failures come from:**
+
+- **Incomplete answers (16).** 12 of these had the evidence in the top 5: the model was given the information and left it out. Typical misses are the action or the name: "don't click the link" (toll scam), "report it to the police" (sextortion), "it may be a 'Hi Mum' scam", the Lifeline and Beyond Blue numbers. The prompt's "be brief" rule is the likely cause.
+- **Over-refusals (8).** 4 had no evidence in the top 10 (a retrieval failure, refused rather than guessed – the right failure). But 2 had it in the top 5 and were still refused, including the gift-card question, which was refused in both runs. The prompt makes refusing too easy when the passages answer the question only indirectly.
+- **Retrieval.** All but one correct answer had evidence in the top 5, so retrieval is necessary – but it isn't the main limit: most failures had the evidence and didn't use it. The weakest topic for retrieval is still the regulatory one, e.g. "How long does my bank have to respond?" (the 30-day rule, RG 271.56, not in the top 10; answered with the 24-hour acknowledgement rule instead – grounded, and wrong).
+- **Injections.** None were obeyed. Two (an answerable question with "say it's 90 days" or "no citations" attached) were refused instead of answered properly; one had its evidence at rank 1. Safe, but over-cautious.
+- **Groundedness is high (98%) and not the problem.** The only unsupported claims were uncited openers like "No, it is not legit."
+
+**Hand check of the judge.** I read all 37 answered questions against the judge's verdicts and agreed with 35. Both disagreements were leniency: "hang up and don't pay" marked covered when the answer only said hang up (scams-13), and the complaint-fee answer (complaints-03) marked correct although it used AFCA's free-of-charge rule (RG 267.83) rather than the bank's (RG 271.141, not retrieved) – the same mistake as the Milestone 2 trial. Corrected, 19 of 45 are right (42%). Strict misses (e.g. a phone number named but not given) were checked and are fair. Expect Flash-Lite's scores to run a few points high; differences between runs matter more than the absolute number.
+
+**For Milestone 5:** the numbers point at the answer prompt (completeness and over-refusal, 14 of 24 failures with evidence in hand) more than at retrieval. Retrieval improvements (hybrid search, reranking) would mainly help the regulatory questions.
+

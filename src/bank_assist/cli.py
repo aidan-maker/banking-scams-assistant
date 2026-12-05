@@ -1,9 +1,15 @@
-"""Command line: `bank-assist fetch | ingest | search "question" | ask "question" | models | testset`."""
+"""Command line: `bank-assist fetch | ingest | search | ask | models | testset | eval | eval-report | judge-check`."""
 
 from __future__ import annotations
 
 import argparse
 import textwrap
+
+# Evaluation runs in the background, so it waits out "high demand" 503s for longer
+# than an interactive `ask` should (backoff 5, 10, 20, 40, 60, 60 s).
+EVAL_ATTEMPTS = 7
+# A judge reply is ~300 tokens; Gemma once looped to the 32k limit.
+JUDGE_MAX_TOKENS = 4096
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -21,7 +27,47 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("models", help="list the Gemini models your API key can use")
     t = sub.add_parser("testset", help="check eval/testset.yaml: schema, and every evidence quote against the documents")
     t.add_argument("--review", action="store_true", help="also write eval/REVIEW.md, a readable version to check")
+    e = sub.add_parser("eval", help="run the test set through the assistant and score it (calls Gemini)")
+    e.add_argument("--label", default="run", help="name for the run folder, e.g. baseline")
+    e.add_argument("--model", help="answering model (default from config.py)")
+    e.add_argument("--judge-model", help="judging model (default from config.py)")
+    e.add_argument("--ids", help="comma-separated item ids, to run a subset")
+    e.add_argument("--limit", type=int, help="only the first N items")
+    e.add_argument("--resume", help="an existing run folder to continue (e.g. after a quota error)")
+    e.add_argument("--rpm", type=int, help="max requests per minute across both models")
+    r = sub.add_parser("eval-report", help="rebuild summary.json and report.md for a run, without calling any model")
+    r.add_argument("run_dir")
+    jc = sub.add_parser("judge-check", help="check the judge on obvious cases (calls Gemini)")
+    jc.add_argument("-n", type=int, default=15, help="number of items (two judge calls each)")
+    jc.add_argument("--judge-model", help="judging model (default from config.py)")
     args = parser.parse_args(argv)
+
+    if args.cmd == "eval-report":
+        from pathlib import Path
+
+        from .evaluate import write_summary
+
+        write_summary(Path(args.run_dir))
+        print(Path(args.run_dir) / "report.md")
+        return
+
+    if args.cmd == "judge-check":
+        import json
+
+        from .answer import GeminiLLM
+        from .config import SETTINGS
+        from .evaluate import judge_check
+        from .testset import load_testset
+
+        from google.genai import errors
+
+        judge_llm = GeminiLLM(args.judge_model or SETTINGS.judge_model, max_attempts=EVAL_ATTEMPTS, max_output_tokens=JUDGE_MAX_TOKENS)
+        try:
+            result = judge_check(load_testset(), judge_llm, n=args.n)
+        except errors.APIError as e:
+            raise SystemExit(f"Stopped: Gemini error {e.code}: {e.message}")
+        print(json.dumps(result, indent=2))
+        return
 
     if args.cmd == "testset":
         from .testset import TESTSET_PATH, check_evidence, load_chunk_texts, load_documents, load_testset, review_sheet, summarise
@@ -101,6 +147,49 @@ def main(argv: list[str] | None = None) -> None:
         if args.show_passages:
             for i, hit in enumerate(ans.passages, start=1):
                 print(f"\n--- [{i}] {hit.score:.3f} {hit.citation()}\n{hit.text}")
+    elif args.cmd == "eval":
+        from datetime import datetime
+        from pathlib import Path
+
+        from google.genai import errors
+
+        from .answer import GeminiLLM
+        from .config import SETTINGS
+        from .evaluate import new_run_dir, run, write_summary
+        from .store import VectorStore
+        from .testset import load_testset
+
+        items = load_testset()
+        if args.ids:
+            wanted = set(args.ids.split(","))
+            items = [i for i in items if i.id in wanted]
+        if args.limit:
+            items = items[: args.limit]
+        llm = GeminiLLM(args.model or SETTINGS.llm_model, max_attempts=EVAL_ATTEMPTS)
+        judge_llm = GeminiLLM(args.judge_model or SETTINGS.judge_model, max_attempts=EVAL_ATTEMPTS, max_output_tokens=JUDGE_MAX_TOKENS)
+        run_dir = Path(args.resume) if args.resume else new_run_dir(args.label)
+        config = {
+            "label": args.label if not args.resume else run_dir.name.split("-", 2)[-1],
+            "model": llm.name, "judge_model": judge_llm.name, "top_k": SETTINGS.top_k,
+            "temperature": SETTINGS.temperature, "embedding_model": SETTINGS.embedding_model,
+            "chunk_words": SETTINGS.chunk_words, "items": [i.id for i in items],
+            "started": datetime.now().isoformat(timespec="minutes"),
+        }
+        print(f"Run folder: {run_dir}")
+        try:
+            run(items, VectorStore(embedder), llm, judge_llm, run_dir, config, per_minute=args.rpm or SETTINGS.requests_per_minute)
+        except (errors.APIError, ValueError) as e:
+            write_summary(run_dir)
+            why = f"Gemini error {e.code}: {e.message}" if isinstance(e, errors.APIError) else str(e)
+            raise SystemExit(
+                f"Stopped: {why}\n"
+                f"Partial results are saved. Continue later with:  bank-assist eval --resume {run_dir}"
+            )
+        summary = write_summary(run_dir)
+        a, g, rt = summary["answer_quality"], summary["groundedness"], summary["retrieval"]
+        print(f"\nCorrect {a['correct']:.0%} · key points {a['key_point_recall']:.0%} · grounded claims "
+              f"{g['claims_supported'] or 0:.0%} · evidence in top {SETTINGS.top_k} {rt[f'recall_at_{SETTINGS.top_k}']:.0%}")
+        print(f"Report: {run_dir / 'report.md'}")
 
 
 if __name__ == "__main__":

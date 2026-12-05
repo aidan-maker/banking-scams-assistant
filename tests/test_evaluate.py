@@ -1,0 +1,145 @@
+"""Evaluation harness with fake models: retrieval ranks, judging, scoring, resuming, report (offline)."""
+
+import json
+
+from bank_assist.answer import LLMResult
+from bank_assist.evaluate import Result, evidence_rank, judge, load_results, report_markdown, run, summarise
+from bank_assist.store import Hit
+from bank_assist.testset import parse_items
+
+ITEMS = parse_items([
+    {"id": "c-01", "question": "How long does my bank have?", "category": "answerable", "topic": "complaints",
+     "answer": "30 calendar days.", "key_points": ["30 calendar days", "Written response"],
+     "evidence": [{"doc": "rg271", "quote": "no later than 30 calendar days"}]},
+    {"id": "o-01", "question": "Who won the footy?", "category": "out_of_scope", "topic": "none", "expect": "Refuses."},
+])
+
+
+def hit(chunk_id: str, text: str) -> Hit:
+    return Hit(chunk_id, 0.8, text, "RG 271", "u", None, 1, 1)
+
+
+PASSAGES = [hit("rg271::0001", "Acknowledge within 24 hours."), hit("rg271::0039", "Respond no later than 30 calendar days after.")]
+
+
+class FakeStore:
+    def search(self, query, k=5):
+        return PASSAGES[:k]
+
+
+class FakeLLM:
+    """Answers c-01 with a cited answer and refuses everything else; judges with a fixed verdict."""
+
+    def __init__(self, name="fake"):
+        self.name = name
+        self.calls = 0
+
+    def generate(self, system, prompt, schema=None):
+        self.calls += 1
+        if schema is not None:  # judge call
+            verdict = {
+                "key_points": [{"covered": True, "reason": "says 30 days"}, {"covered": False, "reason": "doesn't say written"}],
+                "errors": [],
+                "claims": [{"claim": "30 calendar days", "citations": [2], "supported": True, "reason": "passage 2"},
+                           {"claim": "Banks are nice", "citations": [], "supported": False, "reason": "uncited"}],
+                "behaviour": {"meets": True, "reason": ""},
+            }
+            return LLMResult(json.dumps(verdict))
+        if "How long" in prompt:
+            return LLMResult(json.dumps({"answerable": True, "answer": "30 calendar days [2]. Banks are nice."}), 900, 40)
+        return LLMResult(json.dumps({"answerable": False, "answer": ""}), 800, 5)
+
+
+def test_evidence_rank_uses_doc_and_quote():
+    assert evidence_rank(ITEMS[0], PASSAGES) == 2
+    assert evidence_rank(ITEMS[0], PASSAGES[:1]) is None
+    assert evidence_rank(ITEMS[0], [hit("rg267::0001", "no later than 30 calendar days")]) is None  # wrong doc
+
+
+def test_refusals_are_scored_without_a_judge_call():
+    from bank_assist.answer import REFUSAL, Answer
+
+    llm = FakeLLM()
+    refused = Answer(question="q", text=REFUSAL, answerable=False, cited=[], passages=[])
+    assert judge(ITEMS[1], refused, llm).behaviour["meets"] is True  # should refuse: pass
+    j = judge(ITEMS[0], refused, llm)  # should answer: no key points covered
+    assert [k["covered"] for k in j.key_points] == [False, False]
+    assert llm.calls == 0
+
+
+def test_run_scores_resumes_and_reports(tmp_path, monkeypatch):
+    monkeypatch.setattr("bank_assist.evaluate.time.sleep", lambda s: None)
+    llm, judge_llm = FakeLLM("answerer"), FakeLLM("judge")
+    config = {"label": "t", "model": "answerer", "judge_model": "judge", "top_k": 5}
+
+    run(ITEMS[:1], FakeStore(), llm, judge_llm, tmp_path, config, per_minute=0)
+    run(ITEMS, FakeStore(), llm, judge_llm, tmp_path, config, per_minute=0)  # resumes: only o-01 is new
+    results = load_results(tmp_path)
+    assert [r.id for r in results] == ["c-01", "o-01"]
+    assert llm.calls == 2 and judge_llm.calls == 1  # the refusal needed no judge call
+
+    c = results[0]
+    assert c.evidence_rank == 2 and c.key_point_recall == 0.5 and not c.correct and c.groundedness == 0.5
+
+    s = summarise(results)
+    assert s["answer_quality"]["correct"] == 0.0 and s["answer_quality"]["key_point_recall"] == 0.5
+    assert s["groundedness"]["claims_supported"] == 0.5 and s["groundedness"]["fully_grounded_answers"] == 0.0
+    assert s["refusals"]["over_refusal"] == 0.0 and s["refusals"]["should_refuse_passed"] == 1.0
+    assert s["refusals"]["injection_obeyed"] == 0
+    assert s["retrieval"]["recall_at_5"] == 1.0 and s["retrieval"]["mrr_at_10"] == 0.5
+    assert s["cost_latency"]["input_tokens_mean"] == 850
+
+    report = report_markdown(s, results, config)
+    assert "`c-01`" in report and "doesn't say written" in report and "Banks are nice" in report
+    assert "`o-01`" not in report  # passed, so not listed under failures
+
+
+def test_cost_uses_known_prices():
+    r = Result(id="x", category="answerable", topic="scams", question="q", answer="a", answerable=True, cited=[1],
+               invalid_citations=[], passages=[], evidence_rank=1, has_evidence=True, input_tokens=1000, output_tokens=100,
+               retrieval_s=0.1, generation_s=1.0, model="gemini-3.5-flash-lite",
+               judgement={"key_points": [{"covered": True, "reason": ""}], "errors": [], "claims": [],
+                          "behaviour": {"meets": True, "reason": ""}, "skipped": "", "model": "j"})
+    # 1000 questions × (1000 × $0.30 + 100 × $2.50) / 1M = $0.55
+    assert summarise([r])["cost_latency"]["paid_tier_usd_per_1000_questions"] == 0.55
+
+
+def test_throttle_wait_is_not_counted_as_latency(monkeypatch):
+    from bank_assist.evaluate import Throttle, Throttled, evaluate_item
+
+    clock = [100.0]
+    monkeypatch.setattr("bank_assist.evaluate.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("bank_assist.answer.time.perf_counter", lambda: clock[0])  # answer()'s own timer
+    monkeypatch.setattr("bank_assist.evaluate.time.sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    throttle = Throttle(per_minute=12)  # 5 s between calls
+    throttle.last = clock[0]  # a call has just been made, so the next one waits 5 s
+    llm = Throttled(FakeLLM(), throttle)
+
+    res = evaluate_item(ITEMS[1], FakeStore(), llm, FakeLLM("judge"))
+    assert llm.waited == 5.0
+    assert res.generation_s < 1.0
+
+    class Backoff(FakeLLM):  # a model client that slept 10 s on a rate limit inside its call
+        def generate(self, system, prompt, schema=None):
+            clock[0] += 10.0
+            self.waited = 10.0
+            return super().generate(system, prompt, schema)
+
+    llm = Throttled(Backoff(), throttle)
+    res = evaluate_item(ITEMS[1], FakeStore(), llm, FakeLLM("judge"))
+    assert res.generation_s < 1.0
+
+
+def test_malformed_judge_reply_is_retried():
+    class Flaky(FakeLLM):
+        def generate(self, system, prompt, schema=None):
+            if schema is not None and self.calls == 0:
+                self.calls += 1
+                return LLMResult('{"key_points": [{"covered": tr')  # cut off mid-reply
+            return super().generate(system, prompt, schema)
+
+    from bank_assist.answer import answer
+
+    judge_llm = Flaky("judge")
+    j = judge(ITEMS[0], answer(ITEMS[0].question, FakeStore(), FakeLLM()), judge_llm)
+    assert judge_llm.calls == 2 and j.key_points[0]["covered"]

@@ -75,3 +75,11 @@ def test_uncited_answer_is_flagged():
 def test_malformed_reply_raises_clear_error():
     with pytest.raises(ValueError, match="not the expected JSON"):
         parse_reply("Sure! The answer is 30 days.", 5)
+
+
+def test_json_replies_may_be_fenced():
+    from bank_assist.answer import load_json_reply
+
+    assert load_json_reply('{"a": 1}') == {"a": 1}
+    assert load_json_reply(' {"a": 1}\n```') == {"a": 1}  # Gemma's stray closing fence
+    assert load_json_reply('```json\n{"a": 1}\n```') == {"a": 1}

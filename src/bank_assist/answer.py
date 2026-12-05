@@ -39,6 +39,13 @@ Reply with JSON: {"answerable": true or false, "answer": "your answer with citat
 
 CITATION = re.compile(r"\[(\d+)\]")
 
+ANSWER_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"answerable": {"type": "BOOLEAN"}, "answer": {"type": "STRING"}},
+    "required": ["answerable", "answer"],
+    "property_ordering": ["answerable", "answer"],
+}
+
 
 @dataclass
 class LLMResult:
@@ -50,7 +57,7 @@ class LLMResult:
 class LLM(Protocol):
     name: str
 
-    def generate(self, system: str, prompt: str) -> LLMResult: ...
+    def generate(self, system: str, prompt: str, schema: dict | None = None) -> LLMResult: ...
 
 
 @dataclass
@@ -77,6 +84,16 @@ class Answer:
         return self.answerable and not self.cited
 
 
+def load_json_reply(raw: str):
+    """The first JSON value in a model reply. Gemini returns bare JSON; some models
+    (Gemma) wrap it in a ```json fence or add a stray fence after it."""
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+    value, _ = json.JSONDecoder().raw_decode(text.lstrip())
+    return value
+
+
 def build_prompt(question: str, passages: list[Hit]) -> str:
     blocks = [f"[{i}] {hit.citation()}\n{hit.text}" for i, hit in enumerate(passages, start=1)]
     return "<passages>\n" + "\n\n".join(blocks) + "\n</passages>\n\nQuestion: " + question
@@ -89,7 +106,7 @@ def parse_reply(raw: str, n_passages: int) -> tuple[bool, str, list[int], list[i
     reader is never sent to a source that wasn't there.
     """
     try:
-        data = json.loads(raw)
+        data = load_json_reply(raw)
         answerable, text = bool(data["answerable"]), str(data.get("answer") or "").strip()
     except (json.JSONDecodeError, KeyError, TypeError) as e:
         raise ValueError(f"model reply is not the expected JSON: {raw[:200]!r}") from e
@@ -151,28 +168,34 @@ def load_api_key() -> str:
 class GeminiLLM:
     """Gemini through the google-genai SDK, with JSON output and retries on rate limits."""
 
-    def __init__(self, model: str = SETTINGS.llm_model, temperature: float = SETTINGS.temperature, max_attempts: int = 4):
+    def __init__(
+        self,
+        model: str = SETTINGS.llm_model,
+        temperature: float = SETTINGS.temperature,
+        max_attempts: int = 4,
+        max_output_tokens: int | None = None,
+    ):
         from google import genai
 
         self.name = model
         self.temperature = temperature
         self.max_attempts = max_attempts
+        # A cap makes a runaway reply (a model repeating one word) fail in seconds, not minutes.
+        self.max_output_tokens = max_output_tokens
         self.client = genai.Client(api_key=load_api_key())
 
-    def generate(self, system: str, prompt: str) -> LLMResult:
+    def generate(self, system: str, prompt: str, schema: dict | None = None) -> LLMResult:
+        """JSON reply matching `schema` (the answer schema unless another is given)."""
         from google.genai import errors, types
 
         config = types.GenerateContentConfig(
             system_instruction=system,
             temperature=self.temperature,
             response_mime_type="application/json",
-            response_schema={
-                "type": "OBJECT",
-                "properties": {"answerable": {"type": "BOOLEAN"}, "answer": {"type": "STRING"}},
-                "required": ["answerable", "answer"],
-                "property_ordering": ["answerable", "answer"],
-            },
+            response_schema=schema or ANSWER_SCHEMA,
+            max_output_tokens=self.max_output_tokens,
         )
+        self.waited = 0.0  # backoff slept during this call, so evaluation can leave it out of latency
         for attempt in range(1, self.max_attempts + 1):
             try:
                 resp = self.client.models.generate_content(model=self.name, contents=prompt, config=config)
@@ -190,6 +213,7 @@ class GeminiLLM:
                 wait = min(60, 5 * 2 ** (attempt - 1))
                 print(f"  (Gemini {e.code}; retrying in {wait}s)")
                 time.sleep(wait)
+                self.waited += wait
         raise RuntimeError("unreachable")
 
     def list_models(self) -> list[str]:

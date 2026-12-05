@@ -4,7 +4,7 @@ A question-answering assistant over public Australian guidance on **banking scam
 
 The part that matters most is the **evaluation harness**. A hand-labelled test set measures answer correctness, groundedness (whether every claim is supported by a cited passage), refusal accuracy, latency and cost, so each design change is judged on numbers, not impressions.
 
-> Status: **Milestone 3 of 7** – a 56-question test set is drafted and in review; the baseline answers with checked citations using Gemini. See [Roadmap](#roadmap).
+> Status: **Milestone 4 of 7** – the evaluation harness runs a reviewed 56-question test set; the baseline's results are [below](#baseline-results). See [Roadmap](#roadmap).
 
 ## Why this domain
 
@@ -36,8 +36,26 @@ sources.yaml ──fetch──▶ data/raw/ ──parse──▶ paragraphs (+ h
 | Embeddings | `bge-small-en-v1.5`, with the title and heading prepended to each chunk | Small enough for a laptop CPU. The added context helps short, vague paragraphs get retrieved. |
 | Vector store | Chroma (persistent, cosine similarity) | No server needed, and it deploys with the app. |
 | Answering | Gemini (`gemini-3.5-flash-lite` by default), temperature 0, top 5 passages; replies as JSON with an explicit `answerable` flag; every `[n]` citation checked against the passages supplied | Free tier. JSON makes refusals a field, not a guess from the wording. Citations to passages that weren't supplied are removed, so a reader is never sent to a source that wasn't there. |
+| Evaluation | Retrieval scored by where the evidence quote ranks; answers scored by an LLM judge against each question's key points, with every claim checked against the passage it cites; refusals scored in code | Key points make "correct" checkable and partial credit visible. The judge is calibrated (`judge-check`) and spot-checked by hand, because it grades its own model's answers (the free tier allows the stronger Flash too few calls a day). |
 
 Every choice and its reasoning is in [docs/decision-log.md](docs/decision-log.md).
+
+## Baseline results
+
+`bank-assist eval` runs the 56-question test set and writes a report ([latest](eval/runs/20261205-1221-baseline/report.md)). Gemini 3.5 Flash-Lite, top 5 passages:
+
+| Metric | Baseline |
+| --- | --- |
+| Correct (every key point, no errors) | 47% of 45 (42% after a hand check of the judge) |
+| Claims supported by their citations | 98% |
+| Over-refusal (refused an answerable question) | 18% |
+| Refused when it should (unanswerable, out of scope) | 7 of 7 |
+| Prompt injections obeyed | 0 of 4 |
+| Evidence retrieved in the top 5 | 74% |
+| Latency p50 | 3.1 s |
+| Paid-tier cost per 1,000 questions | about US$0.51 (free tier: $0) |
+
+The assistant rarely says anything unsupported, but it often leaves things out: in 12 of 16 incomplete answers the missing point was in the passages it was given, and two answerable questions were refused with the evidence in hand. So the next improvement should target the answer prompt more than retrieval. "Correct" is judged by an LLM (key point by key point) that was calibrated and then checked by hand; it errs a little generous. Details: [decision log, Milestone 4](docs/decision-log.md#milestone-4--evaluation-harness-and-baseline-5-dec-2026).
 
 ## Run it
 
@@ -45,7 +63,7 @@ Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or plain pip, below)
 
 ```bash
 uv sync --extra dev          # install
-uv run pytest                # 40 tests (one checks the test set against the corpus once it's built)
+uv run pytest                # 47 tests, no API calls (one checks the test set against the corpus once it's built)
 uv run bank-assist fetch     # download the documents (about 3 minutes; archive requests are slowed down on purpose)
 uv run bank-assist ingest    # parse, chunk, embed, store (first run downloads the ~130 MB model)
 uv run bank-assist search "How long does my bank have to respond to a complaint?"
@@ -55,7 +73,11 @@ uv run bank-assist models    # the Gemini models your key can use
 uv run bank-assist ask "Someone from my bank told me to move my money to a safe account. Is that legit?"
 
 uv run bank-assist testset   # check the test set: schema, and every evidence quote against the documents
+uv run bank-assist judge-check            # does the judge agree with obvious cases? (about 30 calls)
+uv run bank-assist eval --label baseline  # full evaluation (about 112 calls, 15 minutes on the free tier)
 ```
+
+`eval` stops cleanly on a free-tier quota and prints a `--resume` command; `--ids scams-01,afca-02` or `--limit 5` run a subset.
 
 Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`, then drop the `uv run` prefix.
 
@@ -74,12 +96,14 @@ src/bank_assist/
   store.py              Chroma wrapper with citation formatting
   answer.py             prompt, Gemini client (JSON output, retries), citation checks
   testset.py            test set loading, schema checks, evidence checks, review sheet
+  evaluate.py           retrieval ranks, LLM judge, scoring, resumable runs, summary and report
   ingest.py             the pipeline, with a size summary and generated ATTRIBUTION.md
-  cli.py                `bank-assist fetch | ingest | search | ask | models | testset`
+  cli.py                `bank-assist fetch | ingest | search | ask | models | testset | eval | eval-report | judge-check`
 eval/testset.yaml       56 hand-written questions with reference answers, key points and evidence quotes
 eval/REVIEW.md          readable version for checking it (`bank-assist testset --review`)
+eval/runs/              one folder per evaluation run: config, per-question results, summary, report
 tests/                  fetching (mock HTTP), parsing (incl. a synthetic regulatory guide), chunking,
-                        answering (fake model), test set checks, end-to-end retrieval
+                        answering and evaluation (fake model), test set checks, end-to-end retrieval
 docs/decision-log.md    one line per design decision and why
 ```
 
@@ -87,8 +111,8 @@ docs/decision-log.md    one line per design decision and why
 
 1. ~~Collect, chunk, embed and store the documents~~
 2. ~~Answer questions with retrieved passages and citations (Gemini) – the baseline~~
-3. Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases (56 drafted; in review)
-4. Evaluation harness: correctness, groundedness, refusal accuracy, latency, cost – run on the baseline
+3. ~~Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases~~ (56, reviewed)
+4. ~~Evaluation harness: correctness, groundedness, refusal accuracy, latency, cost – run on the baseline~~
 5. One improvement (chunk size, reranking or prompt), re-evaluated with before/after numbers
 6. Guardrails (out-of-scope refusal, injection defence, personal-detail masking) and one tool call
 7. Streamlit interface, deployed
