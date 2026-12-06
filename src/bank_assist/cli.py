@@ -8,6 +8,8 @@ import textwrap
 # Evaluation runs in the background, so it waits out "high demand" 503s for longer
 # than an interactive `ask` should (backoff 5, 10, 20, 40, 60, 60 s).
 EVAL_ATTEMPTS = 7
+# Deadline test items are written against this date (Milestone 6).
+EVAL_TODAY = "2026-12-06"
 # A judge reply is ~300 tokens; Gemma once looped to the 32k limit.
 JUDGE_MAX_TOKENS = 4096
 
@@ -22,6 +24,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("-k", type=int, default=5)
     a = sub.add_parser("ask", help="answer a question from the documents, with citations (Gemini)")
     a.add_argument("question")
+    a.add_argument("--no-guardrails", action="store_true", help="turn off masking, the scope check and citation enforcement")
+    a.add_argument("--no-tools", action="store_true", help="don't offer the model the complaint deadline calculator")
     a.add_argument("--prompt", choices=["baseline", "complete"], help="system prompt (default from config.py)")
     a.add_argument("--model", help="Gemini model (default from config.py)")
     a.add_argument("--show-passages", action="store_true", help="also print every passage the model saw")
@@ -30,6 +34,9 @@ def main(argv: list[str] | None = None) -> None:
     t.add_argument("--review", action="store_true", help="also write eval/REVIEW.md, a readable version to check")
     e = sub.add_parser("eval", help="run the test set through the assistant and score it (calls Gemini)")
     e.add_argument("--label", default="run", help="name for the run folder, e.g. baseline")
+    e.add_argument("--today", help="date the deadline tool treats as today, YYYY-MM-DD (default: fixed, for comparable runs)")
+    e.add_argument("--no-guardrails", action="store_true", help="turn off masking, the scope check and citation enforcement")
+    e.add_argument("--no-tools", action="store_true", help="don't offer the model the complaint deadline calculator")
     e.add_argument("--prompt", choices=["baseline", "complete"], help="system prompt (default from config.py)")
     e.add_argument("--model", help="answering model (default from config.py)")
     e.add_argument("--judge-model", help="judging model (default from config.py)")
@@ -141,25 +148,33 @@ def main(argv: list[str] | None = None) -> None:
 
         llm = GeminiLLM(args.model) if args.model else GeminiLLM()
         try:
-            ans = answer(args.question, VectorStore(embedder), llm, prompt=args.prompt or SETTINGS.prompt)
+            ans = answer(args.question, VectorStore(embedder), llm, prompt=args.prompt or SETTINGS.prompt,
+                         guardrails=not args.no_guardrails, tools=not args.no_tools)
         except errors.APIError as e:
             hint = {
                 429: "Free-tier quota used up for this model; wait, or try another with --model.",
                 503: "The model is overloaded; try again shortly, or use another with --model.",
             }.get(e.code, "")
             raise SystemExit(f"Gemini error {e.code} ({llm.name}): {e.message}\n{hint}".rstrip())
+        if ans.masked:
+            print(f"\n  Removed before sending: {', '.join(ans.masked)}. You never need to share these to get an answer.")
         print("\n" + "\n".join(textwrap.fill(line, 100) for line in ans.text.splitlines()))
+        for tc in ans.tool_calls:
+            args_text = ", ".join(f"{k}={v}" for k, v in tc["args"].items())
+            print(f"\n  (used {tc['name']}({args_text}) → {tc['result'].get('due') or tc['result'].get('error')})")
+        if ans.guard:
+            print(f"\n  (refused by guardrail: {ans.guard})")
         if ans.sources:
             print("\nSources")
             for n, hit in ans.sources:
-                print(f"  [{n}] {hit.citation()}\n      {hit.url}")
+                print(f"  [{n}] {hit.citation()}" + (f"\n      {hit.url}" if hit.url else ""))
         if ans.invalid_citations:
             print(f"\n  ! removed citations to passages that don't exist: {ans.invalid_citations}")
         if ans.uncited:
             print("\n  ! the answer cites no passage")
         print(
             f"\n{ans.model} · retrieval {ans.retrieval_s:.2f}s · generation {ans.generation_s:.2f}s · "
-            f"{ans.input_tokens} in / {ans.output_tokens} out tokens"
+            f"{ans.input_tokens} in / {ans.output_tokens} out tokens" + (f" · {ans.llm_calls} calls" if ans.llm_calls > 1 else "")
         )
         if args.show_passages:
             for i, hit in enumerate(ans.passages, start=1):
@@ -188,6 +203,8 @@ def main(argv: list[str] | None = None) -> None:
                 given = getattr(args, opt)
                 if given and given != config[opt]:
                     raise SystemExit(f"This run used {opt} {config[opt]!r}; start a new run to use {given!r}.")
+            if args.no_guardrails or args.no_tools:
+                raise SystemExit("A resumed run keeps its own guardrail and tool settings; don't pass --no-guardrails/--no-tools.")
             wanted = set(config["items"])
             items = [i for i in items if i.id in wanted]
         else:
@@ -204,6 +221,10 @@ def main(argv: list[str] | None = None) -> None:
                 "top_k": SETTINGS.top_k, "temperature": SETTINGS.temperature,
                 "embedding_model": SETTINGS.embedding_model, "chunk_words": SETTINGS.chunk_words,
                 "items": [i.id for i in items], "started": datetime.now().isoformat(timespec="minutes"),
+                "guardrails": not args.no_guardrails, "tools": not args.no_tools,
+                "min_score": SETTINGS.min_score,
+                # Deadline answers depend on today's date; fix it so reruns are comparable.
+                "today": args.today or EVAL_TODAY,
             }
         llm = GeminiLLM(config["model"], max_attempts=EVAL_ATTEMPTS)
         judge_llm = GeminiLLM(config["judge_model"], max_attempts=EVAL_ATTEMPTS, max_output_tokens=JUDGE_MAX_TOKENS)

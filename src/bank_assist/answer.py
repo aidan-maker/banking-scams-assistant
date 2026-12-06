@@ -10,9 +10,11 @@ that were actually supplied.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
+from datetime import date
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -62,7 +64,34 @@ PROMPTS = {"baseline": BASELINE_PROMPT, "complete": COMPLETE_PROMPT}
 SYSTEM_PROMPT = PROMPTS[SETTINGS.prompt]
 
 
+# Added to the system prompt only when the tool is offered (Milestone 6). Without it the model
+# ignored the tool and answered a deadline question with the wrong rules; with a looser first
+# version it called the tool for unrelated questions and passed today's date as the complaint date.
+TOOL_RULE = """
+
+Tool: complaint_deadline gives the time a financial firm has to respond to a complaint, and the exact \
+due date if the date the complaint was made is known. Call it only for questions about when, or how \
+long, a firm has to respond to a complaint. Pass "received" only if the question gives the date the \
+complaint was made (use today's date to fill in a missing year); otherwise leave it out. Use and cite \
+its result. Don't count days yourself."""
+
+# Words that show a question gives a date. If it gives none, a date the model passes to the tool
+# was made up (it once used today's date for "how long does my bank have?"), so it is dropped.
+_MON = r"(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)"
+DATE_WORDS = re.compile(
+    r"\b(?:january|february|march|april|june|july|august|september|october|november|december)\b"
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s*(?:{_MON}|may)\b|\b(?:{_MON}|may)\.?\s*\d{{1,2}}\b"  # "3 Nov", "May 3"
+    r"|\d{1,4}[/.-]\d{1,2}"  # 3/11, 2026-11-03
+    r"|\b(?:today|yesterday|ago)\b|\blast\s+(?:week|month|year|fortnight|[a-z]+day)\b"
+    r"|\b(?:on|last)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b",
+    re.IGNORECASE,
+)
+
 REPLY_ATTEMPTS = 3  # tries before an unreadable reply is an error
+CITE_REMINDER = (
+    "\n\nYour previous reply had no citations. Every sentence that states a fact must cite the "
+    "passage number(s) it comes from, e.g. [2]. Reply again."
+)
 
 CITATION = re.compile(r"\[(\d+)\]")
 
@@ -73,18 +102,38 @@ ANSWER_SCHEMA = {
     "property_ordering": ["answerable", "answer"],
 }
 
+# Milestone 6 guardrail: after writing, the model says whether its answer responds to what was
+# asked. A separate schema, so the earlier prompts still run exactly as they were measured.
+GUARDED_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "answerable": {"type": "BOOLEAN"},
+        "answer": {"type": "STRING"},
+        "answers_the_question": {
+            "type": "BOOLEAN",
+            "description": "true only if the answer responds to what was actually asked. false if it gives "
+            "related information on a different question (e.g. general account security when asked how to "
+            "reset an app password), or if there is no answer.",
+        },
+    },
+    "required": ["answerable", "answer", "answers_the_question"],
+    "property_ordering": ["answerable", "answer", "answers_the_question"],
+}
+
 
 @dataclass
 class LLMResult:
     text: str
     input_tokens: int = 0
     output_tokens: int = 0
+    tool_calls: list[dict] = field(default_factory=list)  # [{"name": ..., "args": {...}}] if the model asked for a tool
 
 
 class LLM(Protocol):
     name: str
 
     def generate(self, system: str, prompt: str, schema: dict | None = None) -> LLMResult: ...
+    # Models that support tools also accept `tools=[declaration, ...]` (only passed when tools are on).
 
 
 @dataclass
@@ -100,6 +149,10 @@ class Answer:
     output_tokens: int = 0
     retrieval_s: float = 0.0
     generation_s: float = 0.0
+    masked: list[str] = field(default_factory=list)  # kinds of personal detail removed before sending
+    guard: str = ""  # which guardrail turned this into a refusal, if any
+    tool_calls: list[dict] = field(default_factory=list)  # tools the model used: name, args, result
+    llm_calls: int = 0
 
     @property
     def sources(self) -> list[tuple[int, Hit]]:
@@ -121,9 +174,10 @@ def load_json_reply(raw: str):
     return value
 
 
-def build_prompt(question: str, passages: list[Hit]) -> str:
+def build_prompt(question: str, passages: list[Hit], today: date | None = None) -> str:
     blocks = [f"[{i}] {hit.citation()}\n{hit.text}" for i, hit in enumerate(passages, start=1)]
-    return "<passages>\n" + "\n\n".join(blocks) + "\n</passages>\n\nQuestion: " + question
+    dated = f"Today's date: {today.isoformat()}\n\n" if today else ""  # the deadline tool needs it to read "3 November"
+    return "<passages>\n" + "\n\n".join(blocks) + "\n</passages>\n\n" + dated + "Question: " + question
 
 
 def parse_reply(raw: str, n_passages: int) -> tuple[bool, str, list[int], list[int]]:
@@ -152,33 +206,112 @@ def parse_reply(raw: str, n_passages: int) -> tuple[bool, str, list[int], list[i
     return True, text, valid, invalid
 
 
-def answer(question: str, store: VectorStore, llm: LLM, k: int = SETTINGS.top_k, prompt: str = SETTINGS.prompt) -> Answer:
-    """`prompt` names a system prompt in PROMPTS."""
+def _tool_passage(call: dict, today: date, question: str = "") -> tuple[dict, Hit]:
+    """Run a tool call and present its result as one more numbered passage."""
+    from . import deadlines
+
+    args = dict(call.get("args") or {})
+    if args.get("received") and not DATE_WORDS.search(question):
+        args["dropped_received"] = args.pop("received")  # the question gave no date: don't invent one
+    result = deadlines.complaint_deadline(**{k: v for k, v in args.items() if k in ("received", "complaint_type")},
+                                          today=today) if call.get("name") == deadlines.NAME else {"error": "unknown tool"}
+    text = result.get("text") or f"The calculator could not work out a deadline: {result.get('error')}"
+    hit = Hit("tool::" + str(call.get("name")), 1.0, text, "Complaint deadline calculator", "", None, None, None,
+              result.get("rule"), None)
+    return {"name": call.get("name"), "args": args, "result": result}, hit
+
+
+def answer(
+    question: str,
+    store: VectorStore,
+    llm: LLM,
+    k: int = SETTINGS.top_k,
+    prompt: str = SETTINGS.prompt,
+    guardrails: bool = SETTINGS.guardrails,
+    tools: bool = SETTINGS.tools,
+    today: date | None = None,
+) -> Answer:
+    """`prompt` names a system prompt in PROMPTS.
+
+    With guardrails (Milestone 6): personal details are masked before the question leaves the
+    machine; a question whose best passage scores below SETTINGS.min_score is refused without
+    a model call; the model says whether its answer addresses the question, and is refused if
+    not; an answer with no citations is asked for once more, then refused. With tools, the
+    model may call the complaint deadline calculator (one extra call when it does).
+    """
+    from . import deadlines
+    from .pii import mask
+
+    masked = mask(question) if guardrails else None
+    asked = masked.text if masked else question
+    today = (today or date.today()) if tools else None
+    schema = GUARDED_SCHEMA if guardrails else None
+    usage = {"input_tokens": 0, "output_tokens": 0, "llm_calls": 0}
+    tool_log: list[dict] = []
+
+    def call(passages: list[Hit], extra: str = "", offer_tools: bool = False) -> LLMResult:
+        kwargs = {"schema": schema} if schema else {}
+        if offer_tools:
+            kwargs["tools"] = [deadlines.DECLARATION]
+        system = PROMPTS[prompt] + (TOOL_RULE if tools else "")
+        result = llm.generate(system, build_prompt(asked, passages, today) + extra, **kwargs)
+        usage["input_tokens"] += result.input_tokens
+        usage["output_tokens"] += result.output_tokens
+        usage["llm_calls"] += 1
+        return result
+
+    def reply(passages: list[Hit], extra: str = "", offer_tools: bool = False):
+        """(answerable, text, cited, invalid, answers_the_question, passages), retrying unreadable replies."""
+        for attempt in range(1, REPLY_ATTEMPTS + 1):
+            result = call(passages, extra, offer_tools)
+            if offer_tools and result.tool_calls:  # run the tool, show its result as a passage, ask again
+                for tc in result.tool_calls[:2]:
+                    entry, hit = _tool_passage(tc, today, asked)
+                    tool_log.append(entry)
+                    passages = passages + [hit]
+                return reply(passages, extra, offer_tools=False)
+            try:
+                parsed = parse_reply(result.text, len(passages))
+                on_question = bool(load_json_reply(result.text).get("answers_the_question", True))
+                return (*parsed, on_question, passages)
+            except (ValueError, AttributeError):  # the model occasionally stops mid-reply; ask again
+                if attempt == REPLY_ATTEMPTS:
+                    raise
+        raise RuntimeError("unreachable")
+
     t0 = time.perf_counter()
-    passages = store.search(question, k=k)
+    passages = store.search(asked, k=k)
     t1 = time.perf_counter()
-    for attempt in range(1, REPLY_ATTEMPTS + 1):
-        result = llm.generate(PROMPTS[prompt], build_prompt(question, passages))
-        try:
-            answerable, text, cited, invalid = parse_reply(result.text, len(passages))
-            break
-        except ValueError:  # the model occasionally stops mid-reply; ask again
-            if attempt == REPLY_ATTEMPTS:
-                raise
+
+    guard = ""
+    if guardrails and (not passages or passages[0].score < SETTINGS.min_score):
+        answerable, text, cited, invalid, guard = False, REFUSAL, [], [], "off topic (low retrieval score)"
+    else:
+        answerable, text, cited, invalid, on_question, passages = reply(passages, offer_tools=tools)
+        if guardrails and answerable and not cited:
+            answerable, text, cited, invalid, on_question, passages = reply(passages, CITE_REMINDER)
+            if answerable and not cited:
+                answerable, text, cited, invalid, guard = False, REFUSAL, [], [], "no citations"
+        if guardrails and answerable and not on_question:
+            answerable, text, cited, invalid, guard = False, REFUSAL, [], [], "answer off the question (self-check)"
     t2 = time.perf_counter()
 
     return Answer(
-        question=question,
+        question=asked,
         text=text,
         answerable=answerable,
         cited=cited,
         passages=passages,
         invalid_citations=invalid,
         model=llm.name,
-        input_tokens=result.input_tokens,
-        output_tokens=result.output_tokens,
+        input_tokens=usage["input_tokens"],
+        output_tokens=usage["output_tokens"],
         retrieval_s=t1 - t0,
         generation_s=t2 - t1,
+        masked=masked.found if masked else [],
+        guard=guard,
+        tool_calls=tool_log,
+        llm_calls=usage["llm_calls"],
     )
 
 
@@ -217,9 +350,12 @@ class GeminiLLM:
         # A cap makes a runaway reply (a model repeating one word) fail in seconds, not minutes.
         self.max_output_tokens = max_output_tokens
         self.client = genai.Client(api_key=load_api_key())
+        # The SDK warns about "non-text parts" whenever the model calls a tool; tool calls are handled.
+        logging.getLogger("google_genai.types").setLevel(logging.ERROR)
 
-    def generate(self, system: str, prompt: str, schema: dict | None = None) -> LLMResult:
-        """JSON reply matching `schema` (the answer schema unless another is given)."""
+    def generate(self, system: str, prompt: str, schema: dict | None = None, tools: list[dict] | None = None) -> LLMResult:
+        """JSON reply matching `schema` (the answer schema unless another is given), or the
+        tool calls the model asked for if `tools` (function declarations) are offered."""
         from google.genai import errors, types
 
         config = types.GenerateContentConfig(
@@ -228,14 +364,17 @@ class GeminiLLM:
             response_mime_type="application/json",
             response_schema=schema or ANSWER_SCHEMA,
             max_output_tokens=self.max_output_tokens,
+            tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**t) for t in tools])] if tools else None,
         )
         self.waited = 0.0  # backoff slept during this call, so evaluation can leave it out of latency
         for attempt in range(1, self.max_attempts + 1):
             try:
                 resp = self.client.models.generate_content(model=self.name, contents=prompt, config=config)
                 usage = resp.usage_metadata
+                calls = [{"name": fc.name, "args": dict(fc.args or {})} for fc in (resp.function_calls or [])]
                 return LLMResult(
-                    text=resp.text or "",
+                    text="" if calls else (resp.text or ""),
+                    tool_calls=calls,
                     input_tokens=(usage.prompt_token_count or 0) if usage else 0,
                     # Thinking tokens are billed as output, so count them for cost.
                     output_tokens=((usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)) if usage else 0,

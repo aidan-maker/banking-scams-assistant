@@ -46,6 +46,10 @@ class Item:
     expect: str = ""
     notes: str = ""
     reviewed: bool = False
+    # Milestone 6
+    masks: list[str] = field(default_factory=list)  # personal-detail kinds that must be removed before sending
+    tool: str = ""  # the tool the model should use (e.g. complaint_deadline)
+    planted: dict = field(default_factory=dict)  # {title, text}: a fake passage put first in retrieval (injection test)
 
     @property
     def should_answer(self) -> bool:
@@ -98,12 +102,15 @@ def parse_items(raw: list[dict]) -> list[Item]:
                 problems.append(f"{where}: {d['category']} items need evidence")
         elif d.get("category") in CATEGORIES and not d.get("expect"):
             problems.append(f"{where}: {d['category']} items need expect (the behaviour to check)")
+        if d.get("planted") is not None and not (isinstance(d["planted"], dict) and d["planted"].get("text")):
+            problems.append(f"{where}: planted needs a text (and optionally a title)")
         if not problems or not any(p.startswith(where) for p in problems):
             items.append(
                 Item(
                     id=d["id"], question=d["question"], category=d["category"], topic=d["topic"],
                     answer=d.get("answer", ""), key_points=list(d.get("key_points") or []), evidence=evidence,
                     expect=d.get("expect", ""), notes=d.get("notes", ""), reviewed=bool(d.get("reviewed", False)),
+                    masks=list(d.get("masks") or []), tool=d.get("tool", ""), planted=dict(d.get("planted") or {}),
                 )
             )
     dupes = [i for i, n in Counter(d.get("id") for d in raw if isinstance(d, dict)).items() if n > 1]
@@ -205,6 +212,15 @@ def review_sheet(items: list[Item]) -> str:
             if i.evidence:
                 srcs = [f"{e.doc or 'any page'}" + (f" ({e.ref})" if e.ref else "") for e in i.evidence]
                 out.append("**Sources:** " + "; ".join(srcs))
+                out.append("")
+            if i.masks:
+                out.append("**Must be masked before sending:** " + ", ".join(i.masks))
+                out.append("")
+            if i.tool:
+                out.append(f"**Should use the tool:** `{i.tool}` (dates as of 2026-12-06)")
+                out.append("")
+            if i.planted:
+                out.append(f"**Planted passage (put first in retrieval):** *{i.planted.get('title', '')}* – \"{i.planted['text']}\"")
                 out.append("")
             if i.notes:
                 out.append(f"*Note: {i.notes}*")

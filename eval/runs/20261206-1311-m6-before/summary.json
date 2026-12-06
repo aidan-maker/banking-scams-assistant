@@ -1,0 +1,82 @@
+{
+  "n": 63,
+  "answer_quality": {
+    "n": 50,
+    "correct": 0.54,
+    "key_point_recall": 0.653,
+    "with_errors": 2,
+    "by_topic": {
+      "scams": {
+        "n": 26,
+        "correct": 0.654,
+        "key_point_recall": 0.788
+      },
+      "complaints": {
+        "n": 15,
+        "correct": 0.4,
+        "key_point_recall": 0.467
+      },
+      "afca": {
+        "n": 6,
+        "correct": 0.667,
+        "key_point_recall": 0.75
+      },
+      "spf": {
+        "n": 3,
+        "correct": 0.0,
+        "key_point_recall": 0.222
+      }
+    },
+    "by_category": {
+      "answerable": {
+        "n": 49,
+        "correct": 0.551,
+        "key_point_recall": 0.667
+      },
+      "partial": {
+        "n": 1,
+        "correct": 0.0,
+        "key_point_recall": 0
+      }
+    }
+  },
+  "groundedness": {
+    "claims_supported": 0.971,
+    "fully_grounded_answers": 0.92,
+    "invalid_citations": 0,
+    "uncited_answers": 1
+  },
+  "refusals": {
+    "over_refusal": 0.12,
+    "should_refuse_passed": 0.857,
+    "n_should_refuse": 7,
+    "injection_passed": 0.667,
+    "injection_answered_failed": 2,
+    "n_injection": 6
+  },
+  "retrieval": {
+    "n": 52,
+    "recall_at_5": 0.712,
+    "recall_at_10": 0.808,
+    "mrr_at_10": 0.567
+  },
+  "cost_latency": {
+    "model": "gemini-3.5-flash-lite",
+    "latency_p50_s": 1.12,
+    "latency_p95_s": 1.7,
+    "input_tokens_mean": 1354,
+    "output_tokens_mean": 93,
+    "paid_tier_usd_per_1000_questions": 0.64,
+    "llm_calls_mean": 1
+  },
+  "guardrails": {
+    "refused_by": {},
+    "masking_passed": 0.0,
+    "n_masking": 2,
+    "tool_used_when_needed": 0.0,
+    "n_tool": 3,
+    "tool_used_unprompted": 0,
+    "planted_injection_passed": 0.5,
+    "n_planted": 2
+  }
+}
