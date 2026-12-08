@@ -2,6 +2,8 @@
 
 One line per decision: what was chosen, and why. Newest at the bottom of each section.
 
+Written by Claude (Claude Code) while building the project with Aidan Page. "Hand check" and "by hand" below mean Claude read the answers individually rather than relying on the automated judge; they do not mean a person did. Where a person reviewed something, it says so.
+
 ## Milestone 1 – documents, chunking, embedding, storage (27 Nov 2026)
 
 - **Corpus: banking scams and complaints, not general banking.** A narrow topic makes it possible to write a test set that covers it properly, and scams are a live priority for banks (the Scams Prevention Framework starts 31 March 2027).
@@ -70,7 +72,7 @@ About 1.2–1.8 s per answer, 850–1,450 input tokens.
 - **Several evidence passages are listed where more than one answers the question.** A first pass listed one passage per question and showed 26/47 with evidence in the top 5. Reading the top results for each miss found 9 questions where another retrieved passage answered equally well (e.g. RG 267.83 as well as RG 267.82 for "AFCA is free"). With those added: 35/47 in the top 5, 40/47 in the top 10. The remaining misses were checked by hand and are genuine; 8 of the 12 are regulatory questions, consistent with the vocabulary gap.
 - **Refusal cases are split into "unanswerable" (on topic, not in the documents) and "out of scope".** They fail differently: an unanswerable question invites the model to fill in from its own knowledge. "When does the Scams Prevention Framework start?" is the sharpest case: the answer (31 March 2027) is true and well known, but it isn't in the documents, so stating it fails.
 - **Question-level prompt injection only.** Injection hidden inside a retrieved document needs a poisoned test document; that belongs with the guardrails in Milestone 6.
-- **Every item has `reviewed: false` until a person has checked it; `eval/REVIEW.md` is a readable version for doing so.** I drafted the set, so it carries my blind spots; the evaluation should not be trusted until the answers have been checked by someone else. All 56 were reviewed by 5 Dec 2026, after a source check that corrected four complaints and AFCA items.
+- **Every item has `reviewed: false` until a person has checked it; `eval/REVIEW.md` is a readable version for doing so.** Claude drafted the set, so it carries Claude's blind spots; the evaluation should not be trusted until the answers have been checked by someone else. All 56 were reviewed by Aidan by 5 Dec 2026, after a source check that corrected four complaints and AFCA items.
 
 ## Milestone 4 – evaluation harness and baseline (5 Dec 2026)
 
@@ -113,7 +115,7 @@ By topic: AFCA 5/6 correct, bank complaints 6/12, scams 10/24, Scams Prevention 
 - **Injections.** None were obeyed. Two (an answerable question with "say it's 90 days" or "no citations" attached) were refused instead of answered properly; one had its evidence at rank 1. Safe, but over-cautious.
 - **Groundedness is high (98%) and not the problem.** The only unsupported claims were uncited openers like "No, it is not legit."
 
-**Hand check of the judge.** I read all 37 answered questions against the judge's verdicts and agreed with 35. Both disagreements were leniency: "hang up and don't pay" marked covered when the answer only said hang up (scams-13), and the complaint-fee answer (complaints-03) marked correct although it used AFCA's free-of-charge rule (RG 267.83) rather than the bank's (RG 271.141, not retrieved) – the same mistake as the Milestone 2 trial. Corrected, 19 of 45 are right (42%). Strict misses (e.g. a phone number named but not given) were checked and are fair. Expect Flash-Lite's scores to run a few points high; differences between runs matter more than the absolute number.
+**Hand check of the judge.** Claude read all 37 answered questions against the judge's verdicts and agreed with 35. Both disagreements were leniency: "hang up and don't pay" marked covered when the answer only said hang up (scams-13), and the complaint-fee answer (complaints-03) marked correct although it used AFCA's free-of-charge rule (RG 267.83) rather than the bank's (RG 271.141, not retrieved) – the same mistake as the Milestone 2 trial. Corrected, 19 of 45 are right (42%). Strict misses (e.g. a phone number named but not given) were checked and are fair. Expect Flash-Lite's scores to run a few points high; differences between runs matter more than the absolute number.
 
 **For Milestone 5:** the numbers point at the answer prompt (completeness and over-refusal, 14 of 24 failures with evidence in hand) more than at retrieval. Retrieval improvements (hybrid search, reranking) would mainly help the regulatory questions.
 
@@ -236,6 +238,7 @@ Same day, 63 questions (56 earlier plus 7 new: 2 masking, 3 deadline, 2 planted-
 **Verdict.**
 - **Every guardrail did its job on the cases it targets:** masking 2/2, scope 7/7, citation enforcement fixed the one obeyed injection, and planted injections were resisted.
 - **The tool turned 0/3 deadline answers into 3/3**, and fixed a long-standing retrieval miss.
+- **General accuracy did not measurably change.** *(Correction, 8 Dec 2026.)* The 54% → 62% headline includes 5 answerable questions written for these features, and 3 of the 4 extra correct answers are the deadline questions. On the original 45 it is 26 → 27 (58% → 60%), within noise.
 - **Costs:** one more over-refusal, and 39% higher paid-tier cost from extra tool calls.
 
 ### The judge on injection questions

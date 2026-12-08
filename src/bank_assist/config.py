@@ -44,7 +44,7 @@ class Settings:
     # Evaluation (Milestone 4). The judge is the answering model itself: the free tier
     # allows newer Flash models ~20 requests a day (fewer than one run needs), and the
     # Gemma models were overloaded or looped. Self-grading may flatter the scores, so
-    # the judge is calibrated (`bank-assist judge-check`) and its verdicts spot-checked by hand.
+    # the judge is calibrated (`bank-assist judge-check`) and its verdicts checked by reading the answers.
     judge_model: str = "gemini-3.5-flash-lite"
     requests_per_minute: int = 12  # stay under free-tier rate limits
 

@@ -1,4 +1,4 @@
-"""The hand-written test set (eval/testset.yaml): loading, schema checks, and
+"""The test set (eval/testset.yaml): loading, schema checks, and
 checking every evidence quote against the documents.
 
 Evidence is identified by a short quote rather than a chunk id, so the test set

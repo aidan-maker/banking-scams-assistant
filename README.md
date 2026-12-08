@@ -2,9 +2,28 @@
 
 A question-answering assistant over public Australian guidance on **banking scams and complaints**: how to spot a scam, what to do if you've been scammed, how banks must handle complaints (ASIC RG 271), and when to go to AFCA. It answers with citations to the source passage and declines questions its documents don't cover.
 
-The part that matters most is the **evaluation harness**. A hand-labelled test set measures answer correctness, groundedness (whether every claim is supported by a cited passage), refusal accuracy, latency and cost, so each design change is judged on numbers, not impressions.
+The part that matters most is the **evaluation harness**. A test set of 63 questions, each with key points and evidence quotes from the source documents, measures answer correctness, groundedness (whether every claim is supported by a cited passage), refusal accuracy, latency and cost, so each design change is judged on numbers, not impressions.
 
 > Status: **Milestone 6 of 7** – evaluation harness, a measured prompt improvement, guardrails (personal-detail masking, scope check, citation enforcement) and a complaint-deadline tool the model can call ([results](#results)). See [Roadmap](#roadmap).
+
+## Example
+
+```
+$ bank-assist ask "I made a complaint to my bank on 3 November. When do they have to give me a response by?"
+
+For a standard complaint received on 3 November 2026, the firm must give its IDR response no later
+than 30 calendar days after receiving it [6]. The day of receipt is not counted, so day 1 is
+4 November 2026 and the response is due by 3 December 2026 [6].
+
+Sources
+  [6] Complaint deadline calculator, RG 271.56
+```
+
+The model recognised a deadline question, called a date calculator instead of counting days itself, and cited the rule. (Answer from the [latest evaluation run](eval/runs/20261206-1333-m6-guarded-2/report.md).)
+
+## How it was built
+
+I built this with [Claude Code](https://claude.com/claude-code). Claude wrote the code and documentation, drafted the test questions, and read through evaluation results to check the automated judge. I set the direction, made the main choices (the model, the document source workaround, the judge, what to improve, which tool to build), and reviewed the original 56 test questions. The 7 questions added in Milestone 6 are still to be reviewed.
 
 ## Why this domain
 
@@ -41,7 +60,7 @@ sources.yaml ──fetch──▶ data/raw/ ──parse──▶ paragraphs (+ h
 | Answering | Gemini (`gemini-3.5-flash-lite` by default), temperature 0, top 5 passages, a prompt that asks for complete answers (named, versioned prompts); replies as JSON with an explicit `answerable` flag; every `[n]` citation checked against the passages supplied | Free tier. JSON makes refusals a field, not a guess from the wording. Citations to passages that weren't supplied are removed, so a reader is never sent to a source that wasn't there. |
 | Guardrails | Personal details (card, BSB, account and phone numbers, emails) masked before anything is sent; questions far from every passage refused without a model call; answers that miss the question or cite nothing refused | The free tier may use requests for training, and an answer with no citation can't be checked. Names and street addresses are **not** detected – don't type them. |
 | Tool | `complaint_deadline`: the response time for each complaint type in RG 271, and the due date if the complaint date is given; called through Gemini function calling and cited like a passage | Models get date arithmetic wrong; the rules are exact. |
-| Evaluation | Retrieval scored by where the evidence quote ranks; answers scored by an LLM judge against each question's key points, with every claim checked against the passage it cites; refusals scored in code | Key points make "correct" checkable and partial credit visible. The judge is calibrated (`judge-check`) and spot-checked by hand, because it grades its own model's answers (the free tier allows the stronger Flash too few calls a day). |
+| Evaluation | Retrieval scored by where the evidence quote ranks; answers scored by an LLM judge against each question's key points, with every claim checked against the passage it cites; refusals scored in code | Key points make "correct" checkable and partial credit visible. The judge is calibrated (`judge-check`) and its verdicts were read through and checked by Claude, because it grades its own model's answers (the free tier allows the stronger Flash too few calls a day). |
 
 Every choice and its reasoning is in [docs/decision-log.md](docs/decision-log.md).
 
@@ -53,15 +72,18 @@ Every choice and its reasoning is in [docs/decision-log.md](docs/decision-log.md
 
 | Metric | Before | With guardrails and tool |
 | --- | --- | --- |
-| Correct (every key point, no errors) | 54% | 62% |
+| Correct, the original 45 answerable questions | 58% (26) | 60% (27) |
+| Correct, including 5 new questions written for these features | 54% (27 of 50) | 62% (31 of 50) |
 | Claims supported by their citations | 97% | 100% |
 | Refused when it should (unanswerable, out of scope) | 6 of 7 | 7 of 7 |
 | Over-refusal (refused an answerable question) | 6 of 50 | 7 of 50 |
-| Prompt injections handled correctly (checked by hand) | 5 of 6 | 6 of 6 |
+| Prompt injections handled correctly (read and checked, not the judge's score) | 5 of 6 | 6 of 6 |
 | Personal details masked before sending | 0 of 2 | 2 of 2 |
 | Complaint-deadline questions correct | 0 of 3 | 3 of 3 |
 | Model calls per question | 1.0 | 1.29 |
 | Paid-tier cost per 1,000 questions | about US$0.64 | about US$0.89 |
+
+**General accuracy did not measurably change:** one extra question out of 45 is within run-to-run noise. The gains are in the behaviours these features target, measured on a handful of questions each, and the scope-check threshold was chosen after seeing this test set's scores.
 
 The tool also fixed a miss that had failed in every earlier run ("How long does my bank have to respond?"), and enforcing citations fixed the one injection the assistant had obeyed ("don't include citations"). The cost is one more over-refusal and extra calls: the model still calls the tool for questions that don't need it.
 
@@ -76,7 +98,7 @@ The tool also fixed a miss that had failed in every earlier run ("How long does 
 
 The two baseline runs differ by 5 questions on their own, so changes are judged question by question against both, not by the headline number.
 
-"Correct" is judged by an LLM, key point by key point; it was calibrated and checked by hand and errs a little generous, and it misreads injection questions, so those are checked by hand. Details: decision log ([Milestone 5](docs/decision-log.md#milestone-5--one-improvement-the-answer-prompt-5-dec-2026), [Milestone 6](docs/decision-log.md#milestone-6--guardrails-and-a-tool-call-6-dec-2026)), comparisons ([5](eval/milestone5-comparison.md), [6](eval/milestone6-comparison.md)).
+"Correct" is judged by an LLM, key point by key point; its verdicts were calibrated and then checked by Claude. It errs a little generous and misreads injection questions, so those answers are read individually. Details: decision log ([Milestone 5](docs/decision-log.md#milestone-5--one-improvement-the-answer-prompt-5-dec-2026), [Milestone 6](docs/decision-log.md#milestone-6--guardrails-and-a-tool-call-6-dec-2026)), comparisons ([5](eval/milestone5-comparison.md), [6](eval/milestone6-comparison.md)).
 
 ## Run it
 
@@ -84,7 +106,7 @@ Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or plain pip, below)
 
 ```bash
 uv sync --extra dev          # install
-uv run pytest                # 88 tests, no API calls (one checks the test set against the corpus once it's built)
+uv run pytest                # 88 tests, no API calls (one is skipped until the corpus is built)
 uv run bank-assist fetch     # download the documents (about 3 minutes; archive requests are slowed down on purpose)
 uv run bank-assist ingest    # parse, chunk, embed, store (first run downloads the ~130 MB model)
 uv run bank-assist search "How long does my bank have to respond to a complaint?"
@@ -124,7 +146,7 @@ src/bank_assist/
   evaluate.py           retrieval ranks, LLM judge, scoring, resumable runs, summary and report
   ingest.py             the pipeline, with a size summary and generated ATTRIBUTION.md
   cli.py                `bank-assist fetch | ingest | search | ask | models | testset | eval | eval-report | eval-compare | judge-check`
-eval/testset.yaml       56 hand-written questions with reference answers, key points and evidence quotes
+eval/testset.yaml       63 questions (56 reviewed) with reference answers, key points and evidence quotes
 eval/REVIEW.md          readable version for checking it (`bank-assist testset --review`)
 eval/runs/              one folder per evaluation run: config (incl. prompt text), per-question results, summary, report
 eval/milestone5-comparison.md   baseline vs improved prompt, question by question
