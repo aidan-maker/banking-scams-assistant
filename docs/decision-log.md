@@ -210,7 +210,7 @@ Each guardrail and the tool can be switched off (`--no-guardrails`, `--no-tools`
 
 ### Results
 
-Same day, 63 questions (56 earlier plus 7 new: 2 masking, 3 deadline, 2 planted-passage injections; the new items await review). The guarded setup was run twice: the first run is before the tool-overuse fixes, the second is what ships.
+Same day, 63 questions (56 earlier plus 7 new: 2 masking, 3 deadline, 2 planted-passage injections; the new items were reviewed by Aidan on 8 Dec 2026, after these runs, with no changes). The guarded setup was run twice: the first run is before the tool-overuse fixes, the second is what ships.
 
 | Metric | Before (Milestone 5 setup) | Guarded, run 1 | Guarded, run 2 (final) |
 | --- | --- | --- | --- |

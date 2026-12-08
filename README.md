@@ -23,7 +23,7 @@ The model recognised a deadline question, called a date calculator instead of co
 
 ## How it was built
 
-I built this with [Claude Code](https://claude.com/claude-code). Claude wrote the code and documentation, drafted the test questions, and read through evaluation results to check the automated judge. I set the direction, made the main choices (the model, the document source workaround, the judge, what to improve, which tool to build), and reviewed the original 56 test questions. The 7 questions added in Milestone 6 are still to be reviewed.
+I built this with [Claude Code](https://claude.com/claude-code). Claude wrote the code and documentation, drafted the test questions, and read through evaluation results to check the automated judge. I set the direction, made the main choices (the model, the document source workaround, the judge, what to improve, which tool to build), and reviewed all 63 test questions.
 
 ## Why this domain
 
@@ -146,7 +146,7 @@ src/bank_assist/
   evaluate.py           retrieval ranks, LLM judge, scoring, resumable runs, summary and report
   ingest.py             the pipeline, with a size summary and generated ATTRIBUTION.md
   cli.py                `bank-assist fetch | ingest | search | ask | models | testset | eval | eval-report | eval-compare | judge-check`
-eval/testset.yaml       63 questions (56 reviewed) with reference answers, key points and evidence quotes
+eval/testset.yaml       63 reviewed questions with reference answers, key points and evidence quotes
 eval/REVIEW.md          readable version for checking it (`bank-assist testset --review`)
 eval/runs/              one folder per evaluation run: config (incl. prompt text), per-question results, summary, report
 eval/milestone5-comparison.md   baseline vs improved prompt, question by question
@@ -160,7 +160,7 @@ docs/decision-log.md    one line per design decision and why
 
 1. ~~Collect, chunk, embed and store the documents~~
 2. ~~Answer questions with retrieved passages and citations (Gemini) – the baseline~~
-3. ~~Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases~~ (56, reviewed)
+3. ~~Test set: 40–60 questions with expected answers and source passages, plus out-of-scope and prompt-injection cases~~ (56, plus 7 added in Milestone 6; all reviewed)
 4. ~~Evaluation harness: correctness, groundedness, refusal accuracy, latency, cost – run on the baseline~~
 5. ~~One improvement (chunk size, reranking or prompt), re-evaluated with before/after numbers~~ (the answer prompt)
 6. ~~Guardrails (out-of-scope refusal, injection defence, personal-detail masking) and one tool call~~ (complaint deadline calculator)
